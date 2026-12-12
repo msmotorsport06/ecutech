@@ -29,8 +29,23 @@ CATEGORIES = {
     "speed_limiter": "Limiteur de vitesse (Vmax)",
     "rail_pressure": "Pression de rail",
     "throttle": "Papillon / charge",
-    "unknown": "Non identifiée",
+    "vvt": "Calage distribution (VVT / VANOS)",
+    "wastegate": "Rapport cyclique wastegate",
+    "maf": "Débitmètre / linéarisation air",
+    "map_sensor": "Capteur de pression (MAP)",
+    "injector": "Caractéristique injecteurs",
+    "knock": "Correction / seuil de cliquetis",
+    "cold_start": "Enrichissement démarrage à froid",
+    "temp_enrich": "Enrichissement en température",
+    "gear_map": "Cartographie par rapport de boîte",
+    "map_switch": "Sélecteur de cartographie (map switch)",
+    "map_bank": "Banc de calibration alternatif (multimap)",
+    "axis": "Axe / échelle",
+    "unknown": "Non catégorisée",
 }
+
+# Catégories qu'une solution automatique ne doit jamais toucher directement.
+STRUCTURAL = {"map_switch", "axis", "maf", "map_sensor", "injector"}
 
 AXIS_KINDS = {
     "rpm": ("Régime", "tr/min"),

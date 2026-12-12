@@ -42,6 +42,8 @@ class Project:
         self.undo_stack: list[HistoryEntry] = []
         self.redo_stack: list[HistoryEntry] = []
         self.journal: list[dict] = []
+        self.multimap: Optional[dict] = None   # profil de commutation interne (via mappack)
+        self.banks: list = []                  # groupes de bancs détectés (map switch)
         self.created = time.time()
 
     @classmethod
@@ -63,8 +65,14 @@ class Project:
             self.maps = found
         if not self.checksums:
             self.checksums = autodetect(self.ecu)
-        self.log("scan", f"{len(self.maps)} cartographies détectées")
+        self.detect_banks()
+        self.log("scan", f"{len(self.maps)} cartographies détectées, {len(self.banks)} groupe(s) de bancs")
         return self.maps
+
+    def detect_banks(self) -> list:
+        from .banks import find_alternate_banks
+        self.banks = find_alternate_banks(self.maps, self.ecu)
+        return self.banks
 
     def apply_mappack(self, pack: dict, relocate: bool = True) -> list[str]:
         if relocate:
@@ -74,11 +82,14 @@ class Project:
         self.maps = sorted(maps, key=lambda m: m.address)
         if pack.get("checksums"):
             self.checksums = blocks_from_dicts(pack["checksums"])
+        if pack.get("multimap"):
+            self.multimap = pack["multimap"]
+        self.detect_banks()
         self.log("mappack", f"Mappack « {pack.get('name', '')} » appliqué ({len(maps)} cartes)")
         return log
 
     def export_mappack(self, name: str = "") -> dict:
-        return mappack.build(self.ecu, self.info, self.maps, self.checksums, name)
+        return mappack.build(self.ecu, self.info, self.maps, self.checksums, name, self.multimap)
 
     # ------------------------------------------------------------- cartes
     def get_map(self, map_id: str) -> Optional[MapDef]:
@@ -165,7 +176,7 @@ class Project:
     def to_json(self) -> dict:
         return dict(id=self.id, name=self.name, fuel=self.fuel, info=self.info.to_dict(),
                     maps=[m.to_dict() for m in self.maps], checksums=[c.to_dict() for c in self.checksums],
-                    journal=self.journal, created=self.created)
+                    multimap=self.multimap, journal=self.journal, created=self.created)
 
     def save(self, path: str | Path) -> None:
         buf = io.BytesIO()
@@ -188,5 +199,7 @@ class Project:
         p.fuel = meta.get("fuel", p.fuel)
         p.maps = [MapDef.from_dict(d) for d in meta.get("maps", [])]
         p.checksums = blocks_from_dicts(meta.get("checksums"))
+        p.multimap = meta.get("multimap")
         p.journal = meta.get("journal", [])
+        p.detect_banks()
         return p

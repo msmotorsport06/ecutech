@@ -39,7 +39,8 @@ def _signature(ecu: EcuBinary, m: MapDef) -> dict:
 
 
 def build(ecu: EcuBinary, info: EcuInfo, maps: list[MapDef],
-          checksums: Optional[list[ChecksumBlock]] = None, name: str = "") -> dict:
+          checksums: Optional[list[ChecksumBlock]] = None, name: str = "",
+          multimap: Optional[dict] = None) -> dict:
     return plain({
         "format": FORMAT,
         "version": 1,
@@ -48,6 +49,7 @@ def build(ecu: EcuBinary, info: EcuInfo, maps: list[MapDef],
         "maps": [m.to_dict() for m in maps],
         "checksums": [c.to_dict() for c in (checksums or [])],
         "signatures": {m.id: _signature(ecu, m) for m in maps},
+        "multimap": multimap,
     })
 
 

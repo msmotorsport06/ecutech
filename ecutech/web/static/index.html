@@ -60,6 +60,7 @@
       <button data-tab="map" class="active">Cartographie</button>
       <button data-tab="solutions">Solutions auto</button>
       <button data-tab="ai">Assistant IA</button>
+      <button data-tab="multimap">Multimap</button>
       <button data-tab="export">Export / Mappack</button>
       <button data-tab="hex">Hexa</button>
     </nav>
@@ -123,6 +124,33 @@
         <label class="chk maxchk"><input type="checkbox" id="aiMax"> Pousser au maximum (profil piste)</label>
         <button class="btn primary" id="aiPlan">Générer le plan</button>
         <div id="aiPreview"></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-multimap" hidden>
+      <div class="card">
+        <h3>Map switch — bancs alternatifs détectés</h3>
+        <p class="muted">Groupes de cartographies commutables (bancs partageant une structure) et
+          sélecteurs. La commutation interne dépend du logiciel du calculateur.</p>
+        <div id="banksList" class="muted">—</div>
+        <div id="mmCapable" class="muted"></div>
+      </div>
+      <div class="card">
+        <h3>Générer un multimap</h3>
+        <div class="grid2">
+          <label>Préréglage de variantes
+            <select id="mmPreset"></select>
+          </label>
+          <label>Mode
+            <select id="mmSwitched">
+              <option value="0">Fichiers séparés (toujours possible)</option>
+              <option value="1">Commutation interne (ECU compatible)</option>
+            </select>
+          </label>
+        </div>
+        <label class="chk maxchk"><input type="checkbox" id="mmMax"> Variantes poussées au maximum (piste)</label>
+        <button class="btn primary" id="mmBuild">Générer les variantes</button>
+        <div id="mmResult"></div>
       </div>
     </div>
 

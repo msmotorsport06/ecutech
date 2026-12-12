@@ -11,6 +11,7 @@ from .core import EcuBinary
 from .core import mappack as mp
 from .core.checksum import autodetect
 from .core.library import best_match
+from .core import multimap
 from .core.project import Project
 from .core.synth import make_demo_bin
 from .solutions import SOLUTIONS, REFUSED, Context, apply_result, run_operations
@@ -171,6 +172,49 @@ def cmd_checksum(a):
               f"{'OK' if b.verify(ecu.data) else 'FAUX'}")
 
 
+def cmd_banks(a):
+    p = _project(a.file, a.mappack, thorough=True)
+    print(f"{len(p.banks)} groupe(s) de bancs (map switch) :")
+    byid = {m.id: m for m in p.maps}
+    for g in p.banks:
+        names = ", ".join(byid[i].name for i in g.map_ids if i in byid)
+        print(f"  [{g.kind}] {g.rows}x{g.cols} x{len(g.map_ids)} — {names}")
+    sel = [m for m in p.maps if m.category == "map_switch"]
+    if sel:
+        print("Sélecteurs détectés : " + ", ".join(f"{m.name} @0x{m.address:X}" for m in sel))
+    if not p.banks and not sel:
+        print("Aucun banc alternatif ni sélecteur détecté.")
+
+
+def cmd_multimap(a):
+    _require("solutions")
+    p = _project(a.file, a.mappack)
+    print(f"⚑ {TRACK_NOTICE}")
+    variants = multimap.PRESETS.get(a.preset)
+    if variants is None:
+        sys.exit(f"Preset inconnu : {a.preset}. Disponibles : {', '.join(multimap.PRESETS)}")
+    if a.switched:
+        if not p.multimap:
+            sys.exit("Commutation interne indisponible : pas de profil multimap pour ce calculateur "
+                     "(sélecteur + bancs). Utilisez le mode fichiers séparés.")
+        res = multimap.write_switched(p, variants, max_mode=a.max)
+        data, rep = p.build_output(fix_checksums=not a.no_checksum)
+        out = a.out or str(Path(a.file).with_suffix("")) + "_multimap.bin"
+        Path(out).write_bytes(data)
+        print(f"Fichier commutable : {out} (sélecteur réglé). Checksums corrigés : {rep['corrected']}")
+    else:
+        res = multimap.build(p, variants, max_mode=a.max)
+        outdir = Path(a.out or ".")
+        outdir.mkdir(parents=True, exist_ok=True)
+        for v in res.variants:
+            safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in v.name)
+            fn = outdir / f"{Path(a.file).stem}_{safe}.bin"
+            fn.write_bytes(v.data)
+            print(f"  {v.name}: {fn} ({v.changed_bytes} octets modifiés)")
+    for w in res.warnings:
+        print(f"  ⚠ {w}")
+
+
 def cmd_demo(a):
     data, truth = make_demo_bin(a.fuel)
     Path(a.out).write_bytes(data)
@@ -250,6 +294,21 @@ def main(argv=None):
     s = sub.add_parser("checksum", help="Détecter / vérifier les checksums")
     s.add_argument("file")
     s.set_defaults(fn=cmd_checksum)
+
+    s = sub.add_parser("banks", help="Détecter les map switch / bancs alternatifs")
+    s.add_argument("file")
+    s.add_argument("--mappack")
+    s.set_defaults(fn=cmd_banks)
+
+    s = sub.add_parser("multimap", help="Générer plusieurs cartographies (fichiers séparés ou commutation interne)")
+    s.add_argument("file")
+    s.add_argument("preset", nargs="?", default="road_track", help=", ".join(multimap.PRESETS))
+    s.add_argument("--switched", action="store_true", help="Un seul fichier commutable (ECU compatible)")
+    s.add_argument("--max", action="store_true", help="Variantes poussées au maximum (piste)")
+    s.add_argument("--mappack")
+    s.add_argument("--out", help="Dossier de sortie (séparés) ou fichier (commuté)")
+    s.add_argument("--no-checksum", action="store_true")
+    s.set_defaults(fn=cmd_multimap)
 
     s = sub.add_parser("demo", help="Générer un fichier ECU de démonstration")
     s.add_argument("out")

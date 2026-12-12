@@ -49,6 +49,8 @@ async function init() {
   const projects = await api("/api/projects");
   for (const p of projects) $("#recent").insertAdjacentHTML("beforeend", `<option value="${p.id}">${esc(p.name)}</option>`);
   renderSolutions();
+  $("#mmPreset").innerHTML = Object.entries(S.meta.multimap_presets || {})
+    .map(([k, names]) => `<option value="${k}">${esc(names.join(" / "))}</option>`).join("");
 }
 
 function setProject(state) {
@@ -343,12 +345,39 @@ $("#hexGo").onclick = () => { S.hexOff = parseInt($("#hexOffset").value, 16) || 
 $("#hexPrev").onclick = () => { S.hexOff = Math.max(0, S.hexOff - 512); renderHex(); };
 $("#hexNext").onclick = () => { S.hexOff += 512; renderHex(); };
 
+// ------------------------------------------------------------------- multimap
+function renderMultimap() {
+  const b = S.project.banks || [];
+  const byId = Object.fromEntries(S.project.maps.map(m => [m.id, m]));
+  $("#banksList").innerHTML = b.length ? b.map(g =>
+    `<div>• <b>${g.count} cartes</b> ${g.rows}×${g.cols} [${g.kind === "shared_axis" ? "axes partagés" : "copies"}] —
+     ${esc(g.map_ids.map(i => byId[i] ? byId[i].name : i).join(", "))}</div>`).join("")
+    : "Aucun banc alternatif détecté.";
+  const sel = S.project.maps.filter(m => m.category === "map_switch");
+  if (sel.length) $("#banksList").innerHTML += sel.map(m => `<div>↳ sélecteur : ${esc(m.name)} (${m.address_hex})</div>`).join("");
+  $("#mmCapable").textContent = S.project.multimap_capable
+    ? "✔ Profil multimap présent : commutation interne possible."
+    : "Commutation interne indisponible pour ce calculateur (fichiers séparés uniquement).";
+}
+$("#mmBuild") && ($("#mmBuild").onclick = () => busy("Génération des variantes…", async () => {
+  const switched = $("#mmSwitched").value === "1";
+  const res = await api(`/api/projects/${S.project.id}/multimap`, { method: "POST",
+    json: { preset: $("#mmPreset").value, max_mode: $("#mmMax").checked, switched } });
+  if (res.state) setProject(res.state);
+  const rows = res.variants.map((v, i) => `<tr><td>${esc(v.name)}</td><td>${esc(v.summary.join(", ") || "origine")}</td>
+    <td>${v.changed_bytes} o</td><td>${v.has_data && !switched ? `<a href="/api/projects/${S.project.id}/multimap/${i}/download">télécharger .bin</a>` : (switched ? "intégré" : "")}</td></tr>`).join("");
+  $("#mmResult").innerHTML = `<table class="mods"><tr><th>Variante</th><th>Contenu</th><th>Δ</th><th></th></tr>${rows}</table>
+    ${res.switched ? '<div class="note">Fichier unique commutable généré : téléchargez-le dans l\'onglet Export.</div>' : ""}
+    ${res.warnings.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join("")}`;
+}));
+
 // ------------------------------------------------------------- navigation
 function switchTab(name) {
   $$(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach(t => t.hidden = t.id !== "tab-" + name);
   if (name === "hex" && S.project) { if (S.map && !S.hexOff) S.hexOff = S.map.address & ~0xF; renderHex(); }
   if (name === "export" && S.project) renderExport();
+  if (name === "multimap" && S.project) renderMultimap();
 }
 $$(".tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 async function refresh() { setProject(await api(`/api/projects/${S.project.id}`)); }

@@ -17,7 +17,7 @@ from typing import Optional
 import numpy as np
 
 from .binfile import EcuBinary
-from .maps import Axis, MapDef, CATEGORIES
+from .maps import Axis, MapDef, CATEGORIES, AXIS_KINDS
 
 
 @dataclass
@@ -106,7 +106,45 @@ class MapClassifier:
                 continue
             self.classify(m)
         self._disambiguate(maps)
+        for m in maps:
+            if m.source in ("user", "mappack") and not overwrite_user:
+                continue
+            if m.category == "unknown":
+                self._label_generic(m)
         return maps
+
+    # ------------------------------------- nommage garanti des cartes restantes
+    def _label_generic(self, m: MapDef) -> None:
+        """Donne à toute carte non catégorisée une catégorie structurelle et un
+        nom descriptif, pour qu'aucune carte ne reste anonyme."""
+        raw = m.raw(self.ecu)
+        flat = raw.ravel()
+        xk = m.x_axis.kind if m.x_axis else "unknown"
+        yk = m.y_axis.kind if m.y_axis else "unknown"
+        # Sélecteur de cartographie : petite table d'entiers 0..7
+        uniq = np.unique(flat)
+        if (flat.min() >= 0 and flat.max() <= 7 and len(uniq) <= 8 and m.rows * m.cols <= 64
+                and np.allclose(flat, np.round(flat))):
+            m.category = "map_switch"
+            m.name = m.name if not m.name.startswith("Map_") else "Sélecteur de cartographie"
+            m.notes = (m.notes + " | " if m.notes else "") + "petits index 0..7 (candidat map switch)"
+            m.confidence = max(m.confidence, 0.4)
+            return
+        # Axe pur (strictement croissant) mal rattaché
+        if m.dims <= 1 and len(flat) >= 3 and np.all(np.diff(flat) > 0):
+            m.category = "axis"
+            m.name = m.name if not m.name.startswith("Map_") else "Axe / échelle"
+            return
+        # Nom descriptif à partir des natures d'axes
+        if m.dims == 2 and (xk != "unknown" or yk != "unknown"):
+            yl = AXIS_KINDS.get(yk, ("?",))[0]
+            xl = AXIS_KINDS.get(xk, ("?",))[0]
+            m.name = f"Table {yl}×{xl} (non catégorisée)"
+        elif m.dims == 1 and xk != "unknown":
+            m.name = f"Courbe selon {AXIS_KINDS.get(xk, ('?',))[0]} (non catégorisée)"
+        else:
+            m.name = f"Table {m.rows}×{m.cols} (non catégorisée)"
+        m.notes = (m.notes + " | " if m.notes else "") + "caractérisée par ses axes, catégorie à confirmer"
 
     # ------------------------------------------------------------------ axes
     @staticmethod
@@ -222,6 +260,17 @@ class MapClassifier:
             if self.fuel == "diesel" and load_kind in ("load", "iq"):
                 test("injection", "Quantité injectée", [(0.01, 0), (0.1, 0)], 0, 120, "mg/cp", 0.4,
                      lambda v: ((0.2 if _trend(v, li) > 0.3 else -0.3), ""))
+            # VVT / calage distribution : angles -40..+70°, résolution fine
+            test("vvt", "Calage distribution (VVT)", [(0.5, 0), (0.1, 0), (0.375, 0), (1, 0), (0.5, -30)],
+                 -40, 70, "°vilebrequin", 0.35,
+                 lambda v: (0.15 if np.ptp(v) > 3 else -0.3, "angles de calage"))
+            # Wastegate : rapport cyclique 0..100 %
+            test("wastegate", "Rapport cyclique wastegate", [(0.390625, 0), (0.01, 0), (0.1, 0), (1, 0)],
+                 0, 100, "%", 0.3,
+                 lambda v: (0.1 if v.max() > 20 else -0.3, "rapport cyclique"))
+            # Seuil de cliquetis / correction (petites valeurs négatives possibles)
+            test("knock", "Seuil / correction cliquetis", [(0.75, 0), (0.1, 0), (0.375, 0)],
+                 -20, 15, "°", 0.25, lambda v: (0.1 if v.min() < 0 else -0.2, ""))
 
         elif m.dims == 1:
             ax = gx or gy

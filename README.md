@@ -30,6 +30,9 @@ ecutech serve                 # interface : http://127.0.0.1:8600
 | `ecutech apply fichier.bin stage2 flames --max` | Pousser au maximum (profil piste) |
 | `ecutech ai fichier.bin "stage 1" --classify --apply` | Plan automatique par IA |
 | `ecutech diff ori.bin mod.bin --mappack pack.ecumap` | Comparaison carte par carte |
+| `ecutech banks fichier.bin` | Détecter les map switch / bancs alternatifs |
+| `ecutech multimap fichier.bin eco_sport_track --out dossier` | Générer plusieurs cartographies |
+| `ecutech multimap fichier.bin --switched` | Un seul fichier commutable (ECU compatible) |
 | `ecutech checksum fichier.bin` | Détection des checksums globaux |
 | `ecutech demo demo.bin --fuel diesel` | Fichier ECU de démonstration |
 
@@ -57,6 +60,28 @@ Interprétation des axes (régime, charge, pédale, pression, température, IQ, 
 testant les facteurs usuels des grandes familles d'ECU, puis test d'hypothèses par catégorie
 (allumage, allumage en décélération, turbo, lambda, volonté conducteur, limiteur de fumée,
 limiteurs de couple / régime / vitesse, ralenti, coupure d'injection en décélération…).
+
+### 2 bis. Identification complète et map switch
+- **Toutes les cartes sont caractérisées** : au-delà des catégories moteur (allumage, turbo,
+  lambda, VVT, wastegate, cliquetis, injection, rail, limiteurs…), toute carte restante reçoit
+  un nom descriptif d'après ses axes (ex. « Table Charge×Régime »), un type « axe/échelle » si
+  c'est une échelle, ou « sélecteur de cartographie » si c'est une petite table d'index.
+  Aucune carte ne reste anonyme.
+- **Map switch** (`ecutech/core/banks.py`) : détection des bancs de calibration alternatifs —
+  cartes de structure identique partageant les mêmes axes, ou copies quasi identiques à
+  d'autres adresses — et des sélecteurs. Base d'un fonctionnement multimap.
+
+### 3 bis. Multimap (`ecutech/core/multimap.py`)
+Plusieurs calibrations dans un projet :
+1. **Fichiers séparés** (toujours possible) : une variante par niveau (Origine / Stage 1 /
+   Stage 2 piste, ou Éco / Sport / Piste), chacune un `.bin` complet prêt à flasher.
+2. **Commutation interne** (ECU compatible) : si le mappack déclare un bloc `multimap`
+   (`selector` + `banks`), chaque variante est écrite dans son banc et le sélecteur réglé →
+   **un seul fichier** avec cartographies commutables. Sans ce profil, la commutation dépend du
+   logiciel de l'ECU : les variantes sont fournies en fichiers séparés.
+
+Préréglages fournis : `road_track` (Origine/Stage 1/Stage 2 piste), `eco_sport_track`.
+Option « Pousser au maximum » applicable aux variantes.
 
 ### 3. Mappacks (`ecutech/core/mappack.py`, `library.py`)
 Format `.ecumap` (JSON) : définitions complètes + checksums + signatures binaires permettant

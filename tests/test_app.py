@@ -68,3 +68,18 @@ def test_ai_digest_serializable_and_no_credentials(monkeypatch):
     monkeypatch.setattr(assistant, "_client", lambda: (_ for _ in ()).throw(assistant.AIUnavailable("x")))
     with pytest.raises(assistant.AIUnavailable):
         assistant.plan(p.ecu, p.info, p.maps, "stage 1")
+
+
+def test_multimap_api(client):
+    st = client.post("/api/projects/demo?fuel=petrol&thorough=true").json()
+    pid = st["id"]
+    assert "banks" in st and st["multimap_capable"] is False
+    r = client.post(f"/api/projects/{pid}/multimap", json={"preset": "road_track"}).json()
+    assert len(r["variants"]) == 3
+    dl = client.get(f"/api/projects/{pid}/multimap/1/download")
+    assert dl.status_code == 200 and len(dl.content) == 512 * 1024
+    # commutation interne refusée sans profil
+    bad = client.post(f"/api/projects/{pid}/multimap", json={"preset": "road_track", "switched": True})
+    assert bad.status_code == 400
+    b = client.get(f"/api/projects/{pid}/banks").json()
+    assert "banks" in b

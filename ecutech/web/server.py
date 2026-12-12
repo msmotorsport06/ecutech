@@ -17,6 +17,7 @@ from ..core.library import best_match, save_to_user_library
 from ..core.maps import AXIS_KINDS, CATEGORIES, Axis, MapDef, plain
 from ..core.project import Project
 from ..core.synth import make_demo_bin
+from ..core import multimap
 from ..solutions import REFUSED, SOLUTIONS, Context, SolutionResult, apply_result, run_operations
 from ..solutions.base import TRACK_NOTICE
 
@@ -26,6 +27,7 @@ PROJECT_DIR = Path.home() / ".ecutech" / "projects"
 app = FastAPI(title=PRODUCT_NAME, version=__version__)
 PROJECTS: dict[str, Project] = {}
 PENDING: dict[str, SolutionResult] = {}   # dernier aperçu par projet
+MULTIMAP: dict[str, "multimap.MultiMapResult"] = {}   # dernier multimap par projet
 
 
 # ------------------------------------------------------------------ helpers
@@ -62,6 +64,7 @@ def map_brief(m: MapDef) -> dict:
 def project_state(p: Project) -> dict:
     return plain(dict(id=p.id, name=p.name, fuel=p.fuel, info=p.info.to_dict(), maps=[map_brief(m) for m in p.maps],
                       checksums=[c.to_dict() for c in p.checksums], modified_zones=len(p.diff()),
+                      banks=[g.to_dict() for g in p.banks], multimap_capable=bool(p.multimap),
                       can_undo=bool(p.undo_stack), can_redo=bool(p.redo_stack), journal=p.journal[-50:]))
 
 
@@ -75,7 +78,10 @@ def meta():
     return dict(product=PRODUCT_NAME, version=__version__, categories=CATEGORIES,
                 axis_kinds={k: v[0] for k, v in AXIS_KINDS.items()},
                 solutions=[s.describe() for s in SOLUTIONS.values()],
-                refused=REFUSED, track_notice=TRACK_NOTICE, license=licensing.status())
+                refused=REFUSED, track_notice=TRACK_NOTICE,
+                multimap_presets={k: [v["name"] for v in preset]
+                                  for k, preset in multimap.PRESETS.items()},
+                license=licensing.status())
 
 
 class LicenseIn(BaseModel):
@@ -327,6 +333,58 @@ def ai_plan(pid: str, body: AIPlanIn):
     res.notes.insert(0, r.get("summary", ""))
     PENDING[pid] = res
     return plain(res.to_dict(with_values=True))
+
+
+# -------------------------------------------------------------------- multimap
+@app.get("/api/projects/{pid}/banks")
+def banks_endpoint(pid: str):
+    p = proj(pid)
+    p.detect_banks()
+    return dict(banks=[g.to_dict() for g in p.banks],
+                selectors=[map_brief(m) for m in p.maps if m.category == "map_switch"],
+                multimap_capable=bool(p.multimap))
+
+
+class MultiMapIn(BaseModel):
+    preset: Optional[str] = None
+    variants: Optional[list[dict]] = None     # [{name, steps:[{solution, params}]}]
+    max_mode: bool = False
+    switched: bool = False                    # écrire la commutation interne dans un seul fichier
+
+
+@app.post("/api/projects/{pid}/multimap")
+def build_multimap(pid: str, body: MultiMapIn):
+    need("solutions")
+    p = proj(pid)
+    variants = body.variants or multimap.PRESETS.get(body.preset or "", [])
+    if not variants:
+        raise HTTPException(400, "Aucune variante fournie (preset inconnu ou liste vide).")
+    if body.switched:
+        if not p.multimap:
+            raise HTTPException(400, "Commutation interne indisponible : ce calculateur n'a pas de profil "
+                                     "multimap. Utilisez les fichiers séparés.")
+        res = multimap.write_switched(p, variants, max_mode=body.max_mode)
+        autosave(p)
+    else:
+        res = multimap.build(p, variants, max_mode=body.max_mode)
+    MULTIMAP[pid] = res
+    out = res.to_dict()
+    out["state"] = project_state(p) if body.switched else None
+    return out
+
+
+@app.get("/api/projects/{pid}/multimap/{index}/download")
+def download_variant(pid: str, index: int):
+    need("export")
+    res = MULTIMAP.get(pid)
+    if res is None or index >= len(res.variants) or res.variants[index].data is None:
+        raise HTTPException(404, "Variante indisponible (régénérez le multimap).")
+    v = res.variants[index]
+    p = proj(pid)
+    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in v.name)
+    name = f"{Path(p.ecu.name).stem}_{safe}.bin"
+    return Response(v.data, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # --------------------------------------------------------------- historique
