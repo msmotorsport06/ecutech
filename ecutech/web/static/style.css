@@ -92,3 +92,11 @@ main { height: calc(100vh - 82px); }
 .profile { font-size: 11px; padding: 2px 8px; border-radius: 8px; background: #4d1a1a; color: #ffb4ae; margin-left: 8px; }
 a { color: #ff6b63; }
 a:hover { color: #fff; }
+
+/* Profils constructeur */
+.profile-row { display:flex; justify-content:space-between; align-items:center; gap:12px;
+  padding:8px 0; border-top:1px solid var(--line,#2a2f3a); }
+.profile-row:first-child { border-top:0; }
+.profile-act { display:flex; gap:8px; align-items:center; flex:0 0 auto; }
+.badge { font-size:11px; padding:2px 7px; border-radius:10px; background:#333a49; color:#cfd6e4; }
+.badge.ok { background:#1f7a3d; color:#eafff0; }

@@ -20,4 +20,5 @@ ecutech = "ecutech.cli:main"
 include = ["ecutech*"]
 
 [tool.setuptools.package-data]
-ecutech = ["web/static/*", "library/*.ecumap", "license_pub.pem"]
+ecutech = ["web/static/*", "library/*.ecumap", "license_pub.pem",
+           "profiles/ms43/*.xdf", "profiles/ms43/*.xml"]

@@ -103,6 +103,32 @@ ou calculateur). Le parseur XDF (`ecutech/formats/xdf.py`) lit les tables, axes 
 | `ecutech scan fichier.bin --xdf def.xdf` | Appliquer les adresses exactes du XDF |
 | Interface → *Export / Mappack* → **Importer une définition XDF** | Même import côté navigateur |
 
+#### Profils constructeur embarqués
+
+ECUTech est livré avec des définitions **vérifiées** prêtes à l'emploi
+(`ecutech/profiles/`), importées des définitions communautaires du MS4X Wiki —
+**aucune adresse n'est inventée** :
+
+* `ms43-stock` : définitions d'origine BMW Siemens MS43 au format **RomRaider**,
+  pour toutes les versions d'usine (430037…430069, Extended Load). Le firmware
+  exact est **reconnu automatiquement** dans le `.bin` par sa signature
+  (`internalidstring`), donc seules les bonnes adresses sont appliquées.
+* `ms43x` : firmware custom piste **MS43X001** (XDF, 3772 paramètres) — boost
+  boucle fermée, overboost, flex fuel, launch control, no-lift-shift, rolling
+  anti-lag, limiteur à coupure d'allumage.
+
+Le parseur RomRaider (`ecutech/formats/romraider.py`) gère la hiérarchie
+base/enfant, les échelles (`expression`), les axes adressés ou statiques et la
+détection de firmware par signature.
+
+| Commande / action | Effet |
+|---|---|
+| `ecutech profiles` | Lister les profils et versions de firmware embarqués |
+| `ecutech profiles fichier.bin` | Profils pertinents + firmware détecté pour ce binaire |
+| `ecutech scan fichier.bin` | Applique automatiquement le profil si la signature est trouvée |
+| `ecutech scan fichier.bin --profile ms43-stock:430069` | Forcer un profil / une version |
+| Interface → *Export / Mappack* → **Profils constructeur** | Détection + application en un clic |
+
 ### 3. Mappacks (`ecutech/core/mappack.py`, `library.py`)
 Format `.ecumap` (JSON) : définitions complètes + checksums + signatures binaires permettant
 de **relocaliser** le mappack sur une autre version de logiciel. Les mappacks placés dans

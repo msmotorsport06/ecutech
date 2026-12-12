@@ -316,6 +316,26 @@ async function renderExport() {
   $("#journal").innerHTML = p.journal.slice().reverse().map(j => `<li>${new Date(j.at * 1000).toLocaleTimeString()} — ${esc(j.text)}</li>`).join("");
   $("#checksumInfo").textContent = p.checksums.length ? `${p.checksums.length} bloc(s) de checksum connus.`
     : "Aucun checksum connu pour ce calculateur : corrigez-le avec votre outil d'écriture.";
+  await renderProfiles();
+}
+async function renderProfiles() {
+  const panel = $("#profilesPanel"); if (!panel) return;
+  const data = await api(`/api/projects/${S.project.id}/profiles`);
+  const sugg = Object.fromEntries((data.suggestions || []).map(s => [s.id, s]));
+  const avail = (S.meta.profiles || []);
+  panel.innerHTML = avail.map(a => {
+    const s = sugg[a.id] || {};
+    const fws = data.firmwares[a.id] || [];
+    const badge = s.matched ? `<span class="badge ok">firmware détecté : ${esc(s.firmware)}</span>`
+      : (s.same_family ? `<span class="badge">même famille</span>` : "");
+    const sel = fws.length > 1
+      ? `<select id="fw-${a.id}">${fws.map(f => `<option value="${esc(f.idstring || f.name)}" ${s.firmware && (f.idstring === s.firmware) ? "selected" : ""}>${esc(f.name)} (${f.maps})</option>`).join("")}</select>`
+      : "";
+    return `<div class="profile-row">
+      <div><b>${esc(a.title)}</b> ${badge}<br><span class="muted">${esc(a.note)}</span></div>
+      <div class="profile-act">${sel}<button class="btn small primary" data-profile="${a.id}">Appliquer</button></div>
+    </div>`;
+  }).join("");
 }
 $("#downloadBin").onclick = () => { location.href = `/api/projects/${S.project.id}/download?checksum=${$("#fixChecksum").checked}`; };
 $("#dlPack").onclick = () => { location.href = `/api/projects/${S.project.id}/mappack`; };
@@ -334,6 +354,16 @@ $("#xdfInput").onchange = e => busy("Import de la définition XDF…", async () 
   toast(`XDF « ${r.name} » importé : ${r.imported} carte(s).` + (r.warnings.length ? ` ${r.warnings.length} avert.` : ""));
   e.target.value = "";
 });
+$("#profilesPanel").onclick = e => {
+  const btn = e.target.closest("[data-profile]"); if (!btn) return;
+  const id = btn.dataset.profile, fwSel = $(`#fw-${id}`);
+  busy("Application du profil constructeur…", async () => {
+    const r = await api(`/api/projects/${S.project.id}/profile`, {
+      method: "POST", json: { id, firmware: fwSel ? fwSel.value : null } });
+    setProject(r.state);
+    toast(`Profil appliqué : ${r.imported} carte(s)` + (r.warnings.length ? ` · ${r.warnings.length} avert.` : ""));
+  });
+};
 $("#resetBtn").onclick = async () => { if (confirm("Restaurer le fichier d'origine ? (annulable)")) setProject(await api(`/api/projects/${S.project.id}/reset`, { method: "POST" })); };
 
 // -------------------------------------------------------------------- hex

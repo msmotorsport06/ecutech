@@ -18,6 +18,7 @@ from ..core.maps import AXIS_KINDS, CATEGORIES, Axis, MapDef, plain
 from ..core.project import Project
 from ..core.synth import make_demo_bin
 from ..core import multimap
+from .. import profiles
 from ..formats import xdf as xdf_fmt
 from ..solutions import REFUSED, SOLUTIONS, Context, SolutionResult, apply_result, run_operations
 from ..solutions.base import TRACK_NOTICE
@@ -66,7 +67,8 @@ def project_state(p: Project) -> dict:
     return plain(dict(id=p.id, name=p.name, fuel=p.fuel, info=p.info.to_dict(), maps=[map_brief(m) for m in p.maps],
                       checksums=[c.to_dict() for c in p.checksums], modified_zones=len(p.diff()),
                       banks=[g.to_dict() for g in p.banks], multimap_capable=bool(p.multimap),
-                      can_undo=bool(p.undo_stack), can_redo=bool(p.redo_stack), journal=p.journal[-50:]))
+                      can_undo=bool(p.undo_stack), can_redo=bool(p.redo_stack), journal=p.journal[-50:],
+                      profiles=profiles.suggestions_for(p)))
 
 
 def ctx(p: Project) -> Context:
@@ -83,11 +85,17 @@ def meta():
                 multimap_presets={k: [v["name"] for v in preset]
                                   for k, preset in multimap.PRESETS.items()},
                 ms43_options=multimap.MS43_OPTIONS,
+                profiles=profiles.available(),
                 license=licensing.status())
 
 
 class LicenseIn(BaseModel):
     key: str
+
+
+class ProfileIn(BaseModel):
+    id: str
+    firmware: Optional[str] = None
 
 
 @app.post("/api/license")
@@ -111,6 +119,8 @@ def _open(ecu: EcuBinary, deep: bool, thorough: bool = False) -> Project:
     if match:
         p.apply_mappack(match[1])
         p.log("library", f"Profil bibliothèque : {match[0].name}")
+    elif profiles.auto_apply(p):
+        pass  # profil constructeur appliqué (adresses exactes, signature confirmée)
     else:
         p.scan(deep=deep, thorough=thorough)
     PROJECTS[p.id] = p
@@ -131,6 +141,30 @@ async def upload(file: UploadFile = File(...), deep: bool = True, thorough: bool
 def demo(fuel: str = "petrol"):
     data, _ = make_demo_bin("diesel" if fuel == "diesel" else "petrol")
     return project_state(_open(EcuBinary(data, f"demo_{fuel}.bin"), True))
+
+
+@app.get("/api/projects/{pid}/profiles")
+def list_profiles_ep(pid: str):
+    p = proj(pid)
+    return dict(suggestions=profiles.suggestions_for(p),
+                firmwares={s["id"]: profiles.firmwares(s["id"]) for s in profiles.available()})
+
+
+@app.post("/api/projects/{pid}/profile")
+def apply_profile_ep(pid: str, body: ProfileIn):
+    """Applique un profil constructeur embarqué (adresses vérifiées)."""
+    need("scan")
+    p = proj(pid)
+    try:
+        pack = profiles.load(body.id, ecu=profiles._EcuView(p), select=body.firmware)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"Profil inapplicable : {e}")
+    p.apply_mappack(pack, relocate=False)
+    p.log("profile", f"Profil « {body.id} » appliqué ({len(pack['maps'])} cartes).")
+    autosave(p)
+    return dict(applied=body.id, firmware=pack.get("_firmware"),
+                imported=len(pack["maps"]), warnings=pack.get("_warnings", [])[:10],
+                state=project_state(p))
 
 
 @app.post("/api/projects/{pid}/xdf")

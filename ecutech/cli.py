@@ -21,7 +21,7 @@ from .solutions.base import TRACK_NOTICE
 
 def _project(path: str, mappack_path: str | None = None, deep: bool = True,
              thorough: bool = False, xdf_path: str | None = None,
-             base_offset: int | None = None) -> Project:
+             base_offset: int | None = None, profile: str | None = None) -> Project:
     p = Project.from_file(path)
     if xdf_path:
         pack = xdf_fmt.parse(xdf_path, base_override=base_offset)
@@ -29,14 +29,26 @@ def _project(path: str, mappack_path: str | None = None, deep: bool = True,
             print("  ⚠", w)
         p.apply_mappack(pack, relocate=False)
         print(f"XDF importé : {xdf_fmt.map_count(pack)} cartes définies")
+    elif profile:
+        from . import profiles as _profiles
+        pid, _, fw = profile.partition(":")
+        pack = _profiles.load(pid, ecu=_profiles._EcuView(p), select=fw or None)
+        p.apply_mappack(pack, relocate=False)
+        print(f"Profil « {pid} » appliqué : {len(pack['maps'])} cartes "
+              f"({(pack.get('_firmware') or {}).get('idstring') or pack.get('name')}).")
     elif mappack_path:
         for line in p.apply_mappack(mp.load(mappack_path)):
             print("  ·", line)
     else:
         m = best_match(p.info)
+        from . import profiles as _profiles
+        applied = None
         if m:
             print(f"Profil reconnu dans la bibliothèque : {m[0].name} (score {m[2]:.2f})")
             p.apply_mappack(m[1])
+        elif (applied := _profiles.auto_apply(p)):
+            print(f"Profil constructeur détecté : {applied['title']} "
+                  f"(firmware {applied['firmware']}, {applied['maps']} cartes).")
         else:
             p.scan(deep=deep, thorough=thorough)
     return p
@@ -58,7 +70,7 @@ def cmd_info(a):
 
 
 def cmd_scan(a):
-    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all, xdf_path=getattr(a,'xdf',None), base_offset=getattr(a,'base_offset',None))
+    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all, xdf_path=getattr(a,'xdf',None), base_offset=getattr(a,'base_offset',None), profile=getattr(a,'profile',None))
     print(f"{len(p.maps)} cartographies")
     for m in p.maps:
         print("  " + m.summary())
@@ -233,6 +245,22 @@ def cmd_xdf(a):
         print(f"Mappack écrit : {a.out}")
 
 
+def cmd_profiles(a):
+    from . import profiles as P
+    if a.file:
+        p = Project.from_file(a.file)
+        print(f"ECU : {p.info.manufacturer} {p.info.family}\nProfils pertinents :")
+        for s in P.suggestions_for(p):
+            flag = "✔ signature trouvée" if s["matched"] else ("· même famille" if s["same_family"] else "·")
+            fw = f" → {s['firmware']}" if s["firmware"] else ""
+            print(f"  [{s['id']}] {s['title']} — {flag}{fw}")
+    else:
+        for s in P.available():
+            print(f"  [{s['id']}] {s['title']} ({s['fmt']})\n      {s['note']}")
+            for v in P.firmwares(s["id"]):
+                print(f"        - {v['name']}  (sig {v.get('idstring')}, {v['maps']} cartes)")
+
+
 def cmd_demo(a):
     data, truth = make_demo_bin(a.fuel)
     Path(a.out).write_bytes(data)
@@ -274,6 +302,7 @@ def main(argv=None):
     s.add_argument("--mappack", help="Utiliser un mappack existant")
     s.add_argument("--xdf", help="Définition TunerPro XDF (adresses exactes)")
     s.add_argument("--base-offset", type=lambda x: int(x,0), dest="base_offset", help="Décalage de base XDF")
+    s.add_argument("--profile", help="Profil constructeur embarqué, ex. ms43-stock ou ms43-stock:430069")
     s.add_argument("--out", help="Écrire le mappack (.ecumap)")
     s.add_argument("--csv", help="Exporter la liste en CSV")
     s.set_defaults(fn=cmd_scan)
@@ -314,6 +343,10 @@ def main(argv=None):
     s = sub.add_parser("checksum", help="Détecter / vérifier les checksums")
     s.add_argument("file")
     s.set_defaults(fn=cmd_checksum)
+
+    s = sub.add_parser("profiles", help="Lister les profils constructeur embarqués (MS43…)")
+    s.add_argument("file", nargs="?", help="Binaire ECU : afficher les profils pertinents")
+    s.set_defaults(fn=cmd_profiles)
 
     s = sub.add_parser("xdf", help="Importer/convertir une définition TunerPro XDF en mappack")
     s.add_argument("xdf")
