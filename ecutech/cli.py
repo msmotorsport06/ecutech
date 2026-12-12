@@ -13,6 +13,7 @@ from .core.checksum import autodetect
 from .core.library import best_match
 from .core import multimap
 from .formats import xdf as xdf_fmt
+from .formats import a2l as a2l_fmt
 from .core.project import Project
 from .core.synth import make_demo_bin
 from .solutions import SOLUTIONS, REFUSED, Context, apply_result, run_operations
@@ -21,9 +22,17 @@ from .solutions.base import TRACK_NOTICE
 
 def _project(path: str, mappack_path: str | None = None, deep: bool = True,
              thorough: bool = False, xdf_path: str | None = None,
-             base_offset: int | None = None, profile: str | None = None) -> Project:
+             base_offset: int | None = None, profile: str | None = None,
+             a2l_path: str | None = None, addr_offset: int | None = None) -> Project:
     p = Project.from_file(path)
-    if xdf_path:
+    if a2l_path:
+        pack = a2l_fmt.parse(a2l_path, address_offset=addr_offset)
+        for w in pack.get("_warnings", []) + a2l_fmt.validate_addresses(pack, len(p.ecu.data)):
+            print("  ⚠", w)
+        p.apply_mappack(pack, relocate=False)
+        print(f"A2L importé : {a2l_fmt.map_count(pack)} cartes "
+              f"(offset d'adresse 0x{pack.get('_address_offset', 0):X})")
+    elif xdf_path:
         pack = xdf_fmt.parse(xdf_path, base_override=base_offset)
         for w in pack.get("_warnings", []):
             print("  ⚠", w)
@@ -70,7 +79,7 @@ def cmd_info(a):
 
 
 def cmd_scan(a):
-    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all, xdf_path=getattr(a,'xdf',None), base_offset=getattr(a,'base_offset',None), profile=getattr(a,'profile',None))
+    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all, xdf_path=getattr(a,'xdf',None), base_offset=getattr(a,'base_offset',None), profile=getattr(a,'profile',None), a2l_path=getattr(a,'a2l',None), addr_offset=getattr(a,'addr_offset',None))
     print(f"{len(p.maps)} cartographies")
     for m in p.maps:
         print("  " + m.summary())
@@ -245,6 +254,21 @@ def cmd_xdf(a):
         print(f"Mappack écrit : {a.out}")
 
 
+def cmd_a2l(a):
+    pack = a2l_fmt.parse(a.a2l, address_offset=a.addr_offset)
+    for w in pack.get("_warnings", []):
+        print("  ⚠", w)
+    print(f"{a2l_fmt.map_count(pack)} cartes dans « {pack.get('name', '')} » "
+          f"(offset 0x{pack.get('_address_offset', 0):X})")
+    from collections import Counter
+    cats = Counter(m["category"] for m in pack["maps"])
+    for k, v in cats.most_common(10):
+        print(f"    {k:16} {v}")
+    if a.out:
+        mp.save(pack, a.out)
+        print(f"Mappack écrit : {a.out}")
+
+
 def cmd_profiles(a):
     from . import profiles as P
     if a.file:
@@ -303,6 +327,9 @@ def main(argv=None):
     s.add_argument("--xdf", help="Définition TunerPro XDF (adresses exactes)")
     s.add_argument("--base-offset", type=lambda x: int(x,0), dest="base_offset", help="Décalage de base XDF")
     s.add_argument("--profile", help="Profil constructeur embarqué, ex. ms43-stock ou ms43-stock:430069")
+    s.add_argument("--a2l", help="Définition A2L (ASAP2) — Bosch EDC/ME/MED, adresses exactes")
+    s.add_argument("--addr-offset", type=lambda x: int(x, 0), dest="addr_offset",
+                   help="Offset soustrait des adresses A2L (ex. 0x80000000 TriCore)")
     s.add_argument("--out", help="Écrire le mappack (.ecumap)")
     s.add_argument("--csv", help="Exporter la liste en CSV")
     s.set_defaults(fn=cmd_scan)
@@ -343,6 +370,13 @@ def main(argv=None):
     s = sub.add_parser("checksum", help="Détecter / vérifier les checksums")
     s.add_argument("file")
     s.set_defaults(fn=cmd_checksum)
+
+    s = sub.add_parser("a2l", help="Importer/convertir une définition A2L (Bosch EDC/ME/MED…) en mappack")
+    s.add_argument("a2l")
+    s.add_argument("--addr-offset", type=lambda x: int(x, 0), dest="addr_offset",
+                   help="Offset soustrait des adresses (ex. 0x80000000 TriCore)")
+    s.add_argument("--out", help="Écrire le mappack (.ecumap)")
+    s.set_defaults(fn=cmd_a2l)
 
     s = sub.add_parser("profiles", help="Lister les profils constructeur embarqués (MS43…)")
     s.add_argument("file", nargs="?", help="Binaire ECU : afficher les profils pertinents")

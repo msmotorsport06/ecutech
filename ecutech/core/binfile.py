@@ -29,13 +29,21 @@ def dtype_size(dtype: str) -> int:
 
 # Signatures de familles ECU : (regex sur les chaînes ASCII, constructeur, famille, carburant)
 ECU_SIGNATURES = [
-    (rb"MED1[0-9][0-9.]*", "Bosch", "MED17", "petrol"),
-    (rb"MEVD1[0-9][0-9.]*", "Bosch", "MEVD17", "petrol"),
-    (rb"MG1C[SPU][0-9]{3}", "Bosch", "MG1", "petrol"),
-    (rb"MD1C[SPU][0-9]{3}", "Bosch", "MD1", "diesel"),
-    (rb"EDC1[67][A-Z]{1,2}[0-9]{1,2}", "Bosch", "EDC16/17", "diesel"),
-    (rb"EDC17", "Bosch", "EDC17", "diesel"),
-    (rb"ME7\.[0-9.]+", "Bosch", "ME7", "petrol"),
+    (rb"MEVD1[0-9][0-9.]*", "Bosch", "MEVD17", "petrol"),      # BMW N-series DI (+ spéc.)
+    (rb"MEDC1[0-9][0-9.]*", "Bosch", "MEDC17", "diesel"),      # diesel TriCore
+    (rb"MED1[0-9][0-9.]*", "Bosch", "MED17", "petrol"),        # VAG/MB TFSI/CGI DI
+    (rb"ME17\.[0-9.]+", "Bosch", "ME17", "petrol"),
+    (rb"MG1C[SPU][0-9]{3}", "Bosch", "MG1", "petrol"),         # gen. Bosch MG1 (essence)
+    (rb"MD1C[SPU][0-9]{3}", "Bosch", "MD1", "diesel"),         # gen. Bosch MD1 (diesel)
+    (rb"MDG1[A-Z0-9]*", "Bosch", "MDG1", "diesel"),
+    (rb"EDC15[A-Z+]*[0-9]*", "Bosch", "EDC15", "diesel"),      # VAG/MB/BMW TDI/CDI (C167)
+    (rb"EDC16[A-Z0-9+]*", "Bosch", "EDC16", "diesel"),
+    (rb"EDC17[A-Z0-9+]*", "Bosch", "EDC17", "diesel"),         # TriCore diesel
+    (rb"MED9\.[0-9.]+", "Bosch", "MED9", "petrol"),            # VAG FSI
+    (rb"ME9\.[0-9.]+", "Bosch", "ME9", "petrol"),
+    (rb"ME7\.[0-9.]+", "Bosch", "ME7", "petrol"),              # VAG/BMW/MB (C167)
+    (rb"ME7", "Bosch", "ME7", "petrol"),
+    (rb"MED7\.[0-9.]+", "Bosch", "MED7", "petrol"),
     (rb"MS ?43", "Siemens/Continental", "MS43", "petrol"),      # BMW M54 / M56
     (rb"MS ?42", "Siemens/Continental", "MS42", "petrol"),      # BMW M52TU
     (rb"MSS ?5[0-9]", "Siemens/Continental", "MSS5x", "petrol"),  # BMW S54 (M3/Z3M/Z4M)

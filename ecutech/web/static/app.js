@@ -354,6 +354,14 @@ $("#xdfInput").onchange = e => busy("Import de la définition XDF…", async () 
   toast(`XDF « ${r.name} » importé : ${r.imported} carte(s).` + (r.warnings.length ? ` ${r.warnings.length} avert.` : ""));
   e.target.value = "";
 });
+$("#a2lInput").onchange = e => busy("Import de la définition A2L (Bosch)…", async () => {
+  const fd = new FormData(); fd.append("file", e.target.files[0]);
+  const r = await api(`/api/projects/${S.project.id}/a2l`, { method: "POST", body: fd });
+  setProject(r.state);
+  toast(`A2L « ${r.name} » importé : ${r.imported} carte(s) (offset 0x${(r.address_offset || 0).toString(16)}).`
+    + (r.warnings.length ? ` ${r.warnings.length} avert.` : ""), r.warnings.length > 0);
+  e.target.value = "";
+});
 $("#profilesPanel").onclick = e => {
   const btn = e.target.closest("[data-profile]"); if (!btn) return;
   const id = btn.dataset.profile, fwSel = $(`#fw-${id}`);

@@ -20,6 +20,7 @@ from ..core.synth import make_demo_bin
 from ..core import multimap
 from .. import profiles
 from ..formats import xdf as xdf_fmt
+from ..formats import a2l as a2l_fmt
 from ..solutions import REFUSED, SOLUTIONS, Context, SolutionResult, apply_result, run_operations
 from ..solutions.base import TRACK_NOTICE
 
@@ -187,6 +188,29 @@ async def import_xdf(pid: str, file: UploadFile = File(...),
     autosave(p)
     return dict(imported=n, warnings=pack.get("_warnings", []),
                 name=pack.get("name", ""), state=project_state(p))
+
+
+@app.post("/api/projects/{pid}/a2l")
+async def import_a2l(pid: str, file: UploadFile = File(...),
+                     addr_offset: Optional[str] = None):
+    """Importe une définition A2L (ASAP2) — format natif Bosch EDC/ME/MED/MG/MD.
+    Adresses et conversions exactes du fichier fourni ; ECUTech n'invente rien."""
+    need("scan")
+    p = proj(pid)
+    raw = await file.read()
+    try:
+        off = int(addr_offset, 0) if addr_offset else None
+        pack = a2l_fmt.parse_bytes(raw, address_offset=off)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"A2L illisible : {e}")
+    n = a2l_fmt.map_count(pack)
+    if not n:
+        raise HTTPException(400, "Aucune cartographie exploitable dans cet A2L.")
+    warns = pack.get("_warnings", [])[:15] + a2l_fmt.validate_addresses(pack, len(p.ecu.data))
+    p.apply_mappack(pack, relocate=False)
+    autosave(p)
+    return dict(imported=n, warnings=warns, name=pack.get("name", ""),
+                address_offset=pack.get("_address_offset", 0), state=project_state(p))
 
 
 @app.get("/api/projects/{pid}")

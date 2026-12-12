@@ -129,6 +129,33 @@ détection de firmware par signature.
 | `ecutech scan fichier.bin --profile ms43-stock:430069` | Forcer un profil / une version |
 | Interface → *Export / Mappack* → **Profils constructeur** | Détection + application en un clic |
 
+### 2 quater. Bosch EDC / ME / MED et import A2L (`ecutech/formats/a2l.py`)
+
+Les calculateurs **Bosch** sont les plus répandus (VAG, BMW, Mercedes, PSA…).
+ECUTech **identifie** les familles (signatures) : essence **ME7, MED7, ME9,
+MED9, ME17, MED17, MEVD17, MG1**, diesel **EDC15, EDC16, EDC17, MEDC17, MD1,
+MDG1**, plus numéros Bosch (`0 261…`/`0 281…`) et références VAG.
+
+Comme ces familles comptent des **milliers** de variantes, on ne peut pas toutes
+les embarquer. La réponse scalable est l'**importeur A2L (ASAP2 / ASAM MCD-2 MC)**,
+le format de calibration **natif Bosch/ETAS** livré avec presque tous ces
+calculateurs : il donne **les adresses et conversions exactes** de *n'importe quel*
+EDC/ME/MED. ECUTech n'invente aucune adresse.
+
+Le parseur A2L lit `CHARACTERISTIC` (VALUE/CURVE/MAP/VAL_BLK), `AXIS_PTS`,
+`RECORD_LAYOUT` (types de données, boutisme) et `COMPU_METHOD`
+(IDENTICAL / LINEAR / RAT_FUNC, avec **inversion correcte** int→physique), plus
+un **lexique Bosch** nommant les cartes célèbres (KFZW, KFMIRL, LDRXN, LAMFA,
+KFKHFM, NMAX…). Les adresses A2L étant des adresses mémoire, `--addr-offset`
+les ramène à la position dans le `.bin` (auto 0x80000000 pour TriCore), et un
+contrôle avertit si une carte tombe hors du fichier.
+
+| Commande / action | Effet |
+|---|---|
+| `ecutech a2l def.a2l --out def.ecumap` | Convertir un A2L en mappack |
+| `ecutech scan fichier.bin --a2l def.a2l [--addr-offset 0x80000000]` | Appliquer les adresses exactes |
+| Interface → *Export / Mappack* → **Importer un A2L (Bosch)** | Même import côté navigateur |
+
 ### 3. Mappacks (`ecutech/core/mappack.py`, `library.py`)
 Format `.ecumap` (JSON) : définitions complètes + checksums + signatures binaires permettant
 de **relocaliser** le mappack sur une autre version de logiciel. Les mappacks placés dans
