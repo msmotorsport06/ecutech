@@ -105,3 +105,22 @@ def test_project_save_load_undo(tmp_path):
     assert len(q.maps) == len(p.maps) and bytes(q.ecu.data) == bytes(p.ecu.data)
     p.undo()
     assert not p.diff()
+
+
+@pytest.mark.parametrize("fuel", ["petrol", "diesel"])
+def test_thorough_keeps_all_and_no_regression(fuel):
+    data, truth = make_demo_bin(fuel)
+    ecu = EcuBinary(data)
+    base = {m.address for m in MapFinder(ecu).find(deep=True)}
+    full = {m.address for m in MapFinder(ecu).find(deep=True, thorough=True)}
+    # exhaustif ne doit jamais perdre une carte trouvée en mode normal
+    assert base <= full
+    for t in truth:
+        assert t["address"] in full
+
+
+def test_thorough_no_false_positive_explosion_on_random():
+    rng = np.random.default_rng(5)
+    data = rng.integers(0, 256, 1024 * 1024, dtype=np.uint8).tobytes()
+    maps = MapFinder(EcuBinary(data)).find(deep=True, thorough=True)
+    assert len(maps) <= 12

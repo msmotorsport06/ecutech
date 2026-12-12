@@ -108,18 +108,36 @@ class MapFinder:
         self.ecu = ecu
         self.endian = endian or ecu.guess_endianness()
         self.progress = progress or (lambda msg, pct: None)
+        self.thorough = False
+        self.max_axis = MAX_AXIS
 
     # ------------------------------------------------------------------ public
-    def find(self, deep: bool = True, min_confidence: float = 0.45) -> list[MapDef]:
+    def find(self, deep: bool = True, min_confidence: float = 0.45,
+             thorough: bool = False) -> list[MapDef]:
+        """Détecte les cartographies.
+
+        thorough=True : mode exhaustif — plages d'axes élargies, scan aveugle
+        8 et 16 bits, segments plus courts et seuil de confiance abaissé, pour
+        remonter un maximum de tables (y compris non identifiées). Plus lent et
+        avec davantage de candidats incertains ; à filtrer ensuite par la
+        confiance ou l'assistant IA.
+        """
+        self.thorough = thorough
+        self.max_axis = 96 if thorough else MAX_AXIS
+        if thorough and min_confidence >= 0.45:
+            min_confidence = 0.3
         cands: list[_Candidate] = []
         self.progress("Recherche des cartographies à en-tête 16 bits", 0.05)
         for align in (0, 1):
             cands += self._scan_headers(word=2, align=align)
         self.progress("Recherche des cartographies à en-tête 8 bits", 0.35)
         cands += self._scan_headers(word=1, align=0)
-        if deep:
+        if deep or thorough:
             self.progress("Scan profond des tables sans en-tête", 0.55)
-            cands += self._scan_blind()
+            cands += self._scan_blind(word=2)
+            if thorough:
+                self.progress("Scan profond des tables 8 bits", 0.72)
+                cands += self._scan_blind(word=1)
         self.progress("Fusion et dédoublonnage", 0.9)
         maps = self._select(cands, min_confidence)
         maps.sort(key=lambda m: m.address)
@@ -140,7 +158,7 @@ class MapFinder:
             return []
         run = increasing_runs(w)
         out: list[_Candidate] = []
-        is_dim = (w >= MIN_AXIS) & (w <= MAX_AXIS)
+        is_dim = (w >= MIN_AXIS) & (w <= self.max_axis)
 
         # --- Cartes 3D : [nx][ny][X][Y][Z]
         idx = np.flatnonzero(is_dim[:-1] & is_dim[1:])
@@ -258,15 +276,21 @@ class MapFinder:
         return float(min(1.0, base + 0.35 * smooth + 0.25 * ax_score + size_bonus))
 
     # ------------------------------------------------------------ scan aveugle
-    def _scan_blind(self) -> list[_Candidate]:
+    def _scan_blind(self, word: int = 2) -> list[_Candidate]:
+        dtype = "u16" if word == 2 else "u8"
+        full = 0xFFFF if word == 2 else 0xFF
+        min_len = 16 if self.thorough else 24
         out: list[_Candidate] = []
-        for align in (0, 1):
-            w = self.ecu.words("u16", self.endian, align=align).astype(np.int64)
+        aligns = (0, 1) if word == 2 else (0,)
+        for align in aligns:
+            w = self.ecu.words(dtype, self.endian, align=align).astype(np.int64)
             if len(w) < 32:
                 continue
             d = np.abs(np.diff(w))
             mag = np.maximum(np.abs(w[:-1]), np.abs(w[1:]))
-            smooth = (d <= np.maximum(8, mag * 0.18)) & (mag > 0) & (mag < 0xFFFF)
+            tol_frac = 0.26 if self.thorough else 0.18
+            floor = 4 if word == 1 else 8
+            smooth = (d <= np.maximum(floor, mag * tol_frac)) & (mag > 0) & (mag < full)
             # Tolère des ruptures isolées (changement de ligne)
             tol = smooth.copy()
             tol[1:-1] |= smooth[:-2] & smooth[2:]
@@ -276,7 +300,7 @@ class MapFinder:
             ends = np.flatnonzero(edges == -1)
             for s, e in zip(starts, ends):
                 L = e - s + 1
-                if L < 24 or L > 2048:
+                if L < min_len or L > 4096:
                     continue
                 seg = w[s:s + L].astype(float)
                 if np.ptp(seg) == 0:
@@ -285,30 +309,32 @@ class MapFinder:
                 if cand is None:
                     continue
                 off, cols, rows, r = cand
-                byte_addr = align + (s + off) * 2
-                md = MapDef(address=byte_addr, rows=rows, cols=cols, dtype="u16", endian=self.endian,
-                            layout="blind")
-                self._attach_axes(md, w, s + off, align)
+                byte_addr = align + (s + off) * word
+                md = MapDef(address=byte_addr, rows=rows, cols=cols, dtype=dtype, endian=self.endian,
+                            layout=f"blind{word * 8}")
+                self._attach_axes(md, w, s + off, align, word)
                 ax_score = 0.0
                 if md.x_axis and md.x_axis.address is not None:
                     ax_score += 0.5
                 if md.y_axis and md.y_axis.address is not None:
                     ax_score += 0.5
                 score = self._confidence(r, ax_score, md, header=False)
+                if word == 1:
+                    score -= 0.05
                 md.notes = "Table détectée par scan profond"
                 out.append(_Candidate(md, score))
         return out
 
-    @staticmethod
-    def _fit_table(seg: np.ndarray) -> Optional[tuple[int, int, int, float]]:
+    def _fit_table(self, seg: np.ndarray) -> Optional[tuple[int, int, int, float]]:
         """Retourne (décalage, colonnes, lignes, rugosité) du meilleur découpage."""
         best = None
         L = len(seg)
-        for off in range(0, min(48, L - 24) + 1):
+        max_off = min(48, L - 9)
+        for off in range(0, max(0, max_off) + 1):
             rest = L - off
-            for cols in range(4, min(MAX_AXIS, rest // 3) + 1):
+            for cols in range(3, min(self.max_axis, rest // 3) + 1):
                 rows = rest // cols
-                if rows < 3 or rows > MAX_AXIS:
+                if rows < 3 or rows > self.max_axis:
                     continue
                 z = seg[off:off + rows * cols].reshape(rows, cols)
                 r = roughness(z)
@@ -322,9 +348,10 @@ class MapFinder:
             return None
         return best
 
-    def _attach_axes(self, md: MapDef, w: np.ndarray, start_word: int, align: int) -> None:
+    def _attach_axes(self, md: MapDef, w: np.ndarray, start_word: int, align: int, word: int = 2) -> None:
         """Cherche juste avant la table deux séquences croissantes de longueur
         cols et rows (ordre X puis Y, ou Y puis X)."""
+        dtype = "u16" if word == 2 else "u8"
         lo = max(0, start_word - (md.cols + md.rows + 4))
         window = w[lo:start_word]
         if len(window) < md.cols:
@@ -340,12 +367,12 @@ class MapFinder:
         py = found(md.rows, n)
         px = found(md.cols, py) if py is not None else None
         if px is not None and py is not None:
-            md.x_axis = Axis(address=align + (lo + px) * 2, length=md.cols, dtype="u16", endian=self.endian)
-            md.y_axis = Axis(address=align + (lo + py) * 2, length=md.rows, dtype="u16", endian=self.endian)
+            md.x_axis = Axis(address=align + (lo + px) * word, length=md.cols, dtype=dtype, endian=self.endian)
+            md.y_axis = Axis(address=align + (lo + py) * word, length=md.rows, dtype=dtype, endian=self.endian)
             return
         px = found(md.cols, n)
         if px is not None:
-            md.x_axis = Axis(address=align + (lo + px) * 2, length=md.cols, dtype="u16", endian=self.endian)
+            md.x_axis = Axis(address=align + (lo + px) * word, length=md.cols, dtype=dtype, endian=self.endian)
 
     # ------------------------------------------------------------- sélection
     @staticmethod

@@ -17,7 +17,8 @@ from .solutions import SOLUTIONS, REFUSED, Context, apply_result, run_operations
 from .solutions.base import TRACK_NOTICE
 
 
-def _project(path: str, mappack_path: str | None = None, deep: bool = True) -> Project:
+def _project(path: str, mappack_path: str | None = None, deep: bool = True,
+             thorough: bool = False) -> Project:
     p = Project.from_file(path)
     if mappack_path:
         for line in p.apply_mappack(mp.load(mappack_path)):
@@ -28,7 +29,7 @@ def _project(path: str, mappack_path: str | None = None, deep: bool = True) -> P
             print(f"Profil reconnu dans la bibliothèque : {m[0].name} (score {m[2]:.2f})")
             p.apply_mappack(m[1])
         else:
-            p.scan(deep=deep)
+            p.scan(deep=deep, thorough=thorough)
     return p
 
 
@@ -48,7 +49,7 @@ def cmd_info(a):
 
 
 def cmd_scan(a):
-    p = _project(a.file, a.mappack, deep=not a.fast)
+    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all)
     print(f"{len(p.maps)} cartographies")
     for m in p.maps:
         print("  " + m.summary())
@@ -206,6 +207,8 @@ def main(argv=None):
     s = sub.add_parser("scan", help="Détecter les cartographies / créer un mappack")
     s.add_argument("file")
     s.add_argument("--fast", action="store_true", help="Sans scan profond")
+    s.add_argument("--all", action="store_true",
+                   help="Mode exhaustif : remonter un maximum de tables (8/16 bits, non identifiées)")
     s.add_argument("--mappack", help="Utiliser un mappack existant")
     s.add_argument("--out", help="Écrire le mappack (.ecumap)")
     s.add_argument("--csv", help="Exporter la liste en CSV")

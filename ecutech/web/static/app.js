@@ -355,14 +355,15 @@ async function refresh() { setProject(await api(`/api/projects/${S.project.id}`)
 
 $("#fileInput").onchange = e => busy("Analyse du fichier et détection des cartographies…", async () => {
   const fd = new FormData(); fd.append("file", e.target.files[0]);
-  S.map = null; setProject(await api("/api/projects", { method: "POST", body: fd })); e.target.value = "";
+  const th = $("#thorough").checked;
+  S.map = null; setProject(await api(`/api/projects?thorough=${th}`, { method: "POST", body: fd })); e.target.value = "";
   toast(`${S.project.maps.length} cartographies détectées`);
 });
 $$("[data-demo]").forEach(b => b.onclick = () => busy("Génération du fichier de démo…", async () => {
   S.map = null; setProject(await api(`/api/projects/demo?fuel=${b.dataset.demo}`, { method: "POST" }));
 }));
 $("#recent").onchange = e => e.target.value && busy("Ouverture…", async () => { S.map = null; setProject(await api(`/api/projects/${e.target.value}`)); });
-$("#rescanBtn").onclick = () => busy("Nouvelle détection…", async () => setProject(await api(`/api/projects/${S.project.id}/scan`, { method: "POST" })));
+$("#rescanBtn").onclick = () => busy("Nouvelle détection…", async () => setProject(await api(`/api/projects/${S.project.id}/scan?thorough=${$("#thorough").checked}`, { method: "POST" })));
 $("#undoBtn").onclick = async () => setProject(await api(`/api/projects/${S.project.id}/undo`, { method: "POST" }));
 $("#redoBtn").onclick = async () => setProject(await api(`/api/projects/${S.project.id}/redo`, { method: "POST" }));
 $("#mapFilter").oninput = renderMapList;

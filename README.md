@@ -23,6 +23,7 @@ ecutech serve                 # interface : http://127.0.0.1:8600
 |---|---|
 | `ecutech info fichier.bin` | Identification (constructeur, famille, n° logiciel/matériel, carburant) |
 | `ecutech scan fichier.bin --out pack.ecumap --csv cartes.csv` | Détection + mappack |
+| `ecutech scan fichier.bin --all` | Détection **exhaustive** (toutes les tables) |
 | `ecutech solutions` | Liste des solutions et de leurs paramètres |
 | `ecutech apply fichier.bin stage1 pops_bangs -p boost_max=2400 --out tune.bin` | Application (plusieurs solutions possibles) |
 | `ecutech apply fichier.bin stage1 --dry-run` | Aperçu sans écrire |
@@ -44,6 +45,11 @@ avant application, assistant IA, annuler/rétablir, export .bin / mappack / CSV,
   8 et 16 bits, données signées ou non, stockage ligne ou colonne, little/big endian.
 - **Scan profond** des tables sans en-tête : repérage des zones « lisses », découpage optimal
   (colonnes/lignes) par rugosité de 2e ordre, puis recherche des axes croissants juste avant.
+- **Mode exhaustif** (`--all` en CLI, case « détection exhaustive » dans l'interface,
+  `thorough=True`) : axes jusqu'à 96, scan aveugle 8 **et** 16 bits, segments plus courts,
+  seuil de confiance abaissé (0.3) et conservation de **toutes** les tables, y compris non
+  identifiées. Plus lent, davantage de candidats incertains à trier ensuite (confiance / IA).
+  Le mode exhaustif ne perd jamais une carte trouvée en mode normal.
 - Score de confiance par carte ; dédoublonnage des chevauchements.
 
 ### 2. Identification (`ecutech/core/classifier.py`)

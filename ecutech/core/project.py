@@ -50,8 +50,9 @@ class Project:
 
     # ------------------------------------------------------------- analyse
     def scan(self, deep: bool = True, min_confidence: float = 0.45, keep_user: bool = True,
-             progress=None) -> list[MapDef]:
-        found = MapFinder(self.ecu, progress=progress).find(deep=deep, min_confidence=min_confidence)
+             progress=None, thorough: bool = False) -> list[MapDef]:
+        found = MapFinder(self.ecu, progress=progress).find(deep=deep, min_confidence=min_confidence,
+                                                            thorough=thorough)
         MapClassifier(self.ecu, self.fuel).classify_all(found)
         if keep_user:
             kept = [m for m in self.maps if m.source in ("user", "mappack", "ai")]

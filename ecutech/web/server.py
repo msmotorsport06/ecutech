@@ -97,26 +97,26 @@ def list_projects():
     return list(out.values())
 
 
-def _open(ecu: EcuBinary, deep: bool) -> Project:
+def _open(ecu: EcuBinary, deep: bool, thorough: bool = False) -> Project:
     p = Project(ecu)
     match = best_match(p.info)
     if match:
         p.apply_mappack(match[1])
         p.log("library", f"Profil bibliothèque : {match[0].name}")
     else:
-        p.scan(deep=deep)
+        p.scan(deep=deep, thorough=thorough)
     PROJECTS[p.id] = p
     autosave(p)
     return p
 
 
 @app.post("/api/projects")
-async def upload(file: UploadFile = File(...), deep: bool = True):
+async def upload(file: UploadFile = File(...), deep: bool = True, thorough: bool = False):
     need("scan")
     data = await file.read()
     if len(data) < 1024 or len(data) > 64 * 1024 * 1024:
         raise HTTPException(400, "Taille de fichier non supportée (1 Ko – 64 Mo)")
-    return project_state(_open(EcuBinary(data, file.filename or "ecu.bin"), deep))
+    return project_state(_open(EcuBinary(data, file.filename or "ecu.bin"), deep, thorough))
 
 
 @app.post("/api/projects/demo")
@@ -147,10 +147,10 @@ def patch_project(pid: str, body: ProjectPatch):
 
 
 @app.post("/api/projects/{pid}/scan")
-def rescan(pid: str, deep: bool = True, min_confidence: float = 0.45):
+def rescan(pid: str, deep: bool = True, min_confidence: float = 0.45, thorough: bool = False):
     need("scan")
     p = proj(pid)
-    p.scan(deep=deep, min_confidence=min_confidence)
+    p.scan(deep=deep, min_confidence=min_confidence, thorough=thorough)
     autosave(p)
     return project_state(p)
 
