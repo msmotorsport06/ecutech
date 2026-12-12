@@ -327,6 +327,13 @@ $("#packInput").onchange = e => busy("Import du mappack…", async () => {
   const r = await api(`/api/projects/${S.project.id}/mappack`, { method: "POST", body: fd });
   setProject(r.state); toast(`Mappack importé. ${r.log.slice(0, 3).join(" · ")}`); e.target.value = "";
 });
+$("#xdfInput").onchange = e => busy("Import de la définition XDF…", async () => {
+  const fd = new FormData(); fd.append("file", e.target.files[0]);
+  const r = await api(`/api/projects/${S.project.id}/xdf`, { method: "POST", body: fd });
+  setProject(r.state);
+  toast(`XDF « ${r.name} » importé : ${r.imported} carte(s).` + (r.warnings.length ? ` ${r.warnings.length} avert.` : ""));
+  e.target.value = "";
+});
 $("#resetBtn").onclick = async () => { if (confirm("Restaurer le fichier d'origine ? (annulable)")) setProject(await api(`/api/projects/${S.project.id}/reset`, { method: "POST" })); };
 
 // -------------------------------------------------------------------- hex

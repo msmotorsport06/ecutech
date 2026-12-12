@@ -36,6 +36,9 @@ ECU_SIGNATURES = [
     (rb"EDC1[67][A-Z]{1,2}[0-9]{1,2}", "Bosch", "EDC16/17", "diesel"),
     (rb"EDC17", "Bosch", "EDC17", "diesel"),
     (rb"ME7\.[0-9.]+", "Bosch", "ME7", "petrol"),
+    (rb"MS ?43", "Siemens/Continental", "MS43", "petrol"),      # BMW M54 / M56
+    (rb"MS ?42", "Siemens/Continental", "MS42", "petrol"),      # BMW M52TU
+    (rb"MSS ?5[0-9]", "Siemens/Continental", "MSS5x", "petrol"),  # BMW S54 (M3/Z3M/Z4M)
     (rb"SIMOS ?1[0-9][0-9.]*", "Siemens/Continental", "SIMOS", "petrol"),
     (rb"SID ?[0-9]{3}", "Siemens/Continental", "SID", "diesel"),
     (rb"PCR2\.1", "Siemens/Continental", "PCR2.1", "diesel"),
@@ -157,6 +160,21 @@ class EcuBinary:
             v = m.group().decode()
             if v not in info.software_ids and len(info.software_ids) < 20:
                 info.software_ids.append(v)
+        # BMW MS4x : famille probable sur un fichier de 512 Ko contenant des
+        # numéros de boîtier DME BMW (7 chiffres, souvent "7 5xx xxx"), même sans
+        # chaîne MS43/MS42 explicite. Identification à confirmer par import XDF/A2L.
+        if info.family in ("Inconnu", "MS43", "MS42", "MSS5x"):
+            dme = []
+            for m in re.finditer(rb"(?<![0-9])(7[0-9]{6})(?![0-9])", raw):
+                v = m.group().decode()
+                if v not in dme:
+                    dme.append(v)
+            if dme:
+                info.hardware_ids += [d for d in dme[:4] if d not in info.hardware_ids]
+                if info.family == "Inconnu" and len(raw) in (512 * 1024, 256 * 1024) \
+                        and (b"BMW" in raw or b"ROM" in raw or len(dme) >= 2):
+                    info.manufacturer, info.family, info.fuel = \
+                        "Siemens/Continental", "MS4x (BMW, à confirmer)", "petrol"
         if info.fuel == "unknown":
             low = raw.lower()
             if b"diesel" in low or b"edc" in low or b"tdi" in low or b"hdi" in low or b"dci" in low:

@@ -167,7 +167,64 @@ PRESETS = {
         {"name": "Piste", "steps": [{"solution": "stage2", "params": {"max_mode": True}},
                                      {"solution": "pops_bangs", "params": {}}]},
     ],
+    # BMW M54/M56 Siemens MS43 — atmosphérique, 3 bancs de calibration.
+    # Les options sont appliquées sur les cartes réellement identifiées
+    # (idéalement importées depuis un XDF MS43 vérifié).
+    "ms43": [
+        {"name": "Map 1 — Origine", "steps": []},
+        {"name": "Map 2 — Sport",
+         "steps": [{"solution": "stage1", "params": {}},
+                   {"solution": "pedal_sport", "params": {}},
+                   {"solution": "vmax_off", "params": {}}]},
+        {"name": "Map 3 — Piste",
+         "steps": [{"solution": "stage1", "params": {"max_mode": True}},
+                   {"solution": "pedal_sport", "params": {}},
+                   {"solution": "vmax_off", "params": {}},
+                   {"solution": "rev_limit", "params": {}},
+                   {"solution": "hardcut", "params": {}},
+                   {"solution": "pops_bangs", "params": {}}]},
+    ],
 }
+
+# Options de commutation connues des firmwares custom MS43 (M54/M56).
+# Chaque option est appliquée via une solution ECUTech sur les cartes
+# identifiées. Les adresses exactes proviennent d'un XDF MS43 vérifié
+# (importé par l'utilisateur) — ECUTech n'invente aucune adresse.
+# Les fonctions de suppression d'émissions (SAP/cata/sondes) ne sont PAS
+# fournies, y compris pour la piste.
+MS43_OPTIONS = [
+    {"key": "stage1", "label": "Optimisation charge/allumage (Stage 1)",
+     "solution": "stage1", "needs": ["ignition", "load", "lambda"]},
+    {"key": "pedal_sport", "label": "Pédale d'accélérateur sport",
+     "solution": "pedal_sport", "needs": ["pedal"]},
+    {"key": "vmax_off", "label": "Suppression du limiteur de vitesse",
+     "solution": "vmax_off", "needs": ["vmax"]},
+    {"key": "rev_limit", "label": "Rupteur relevé",
+     "solution": "rev_limit", "needs": ["rev_limit"]},
+    {"key": "hardcut", "label": "Launch control / flat-shift (hardcut)",
+     "solution": "hardcut", "needs": ["rev_limit"]},
+    {"key": "pops_bangs", "label": "Pops & bangs / décharge (piste)",
+     "solution": "pops_bangs", "needs": ["ignition", "injection"]},
+    {"key": "idle_up", "label": "Ralenti relevé",
+     "solution": "idle_up", "needs": ["idle"]},
+    {"key": "deep_idle", "label": "Ralenti bas (deep idle)",
+     "solution": "deep_idle", "needs": ["idle"]},
+    {"key": "vanos", "label": "Calage VANOS retouché",
+     "solution": "stage1", "needs": ["vvt"]},
+]
+
+
+def ms43_variant(name: str, option_keys: list[str], max_mode: bool = False) -> dict:
+    """Construit une variante MS43 à partir d'une liste de clés d'options."""
+    by_key = {o["key"]: o for o in MS43_OPTIONS}
+    steps = []
+    for k in option_keys:
+        o = by_key.get(k)
+        if not o:
+            continue
+        steps.append({"solution": o["solution"],
+                      "params": {"max_mode": True} if max_mode else {}})
+    return {"name": name, "steps": steps}
 
 
 def run_custom(base: Project, operations_by_variant: dict[str, list[dict]],

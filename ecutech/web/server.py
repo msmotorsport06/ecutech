@@ -18,6 +18,7 @@ from ..core.maps import AXIS_KINDS, CATEGORIES, Axis, MapDef, plain
 from ..core.project import Project
 from ..core.synth import make_demo_bin
 from ..core import multimap
+from ..formats import xdf as xdf_fmt
 from ..solutions import REFUSED, SOLUTIONS, Context, SolutionResult, apply_result, run_operations
 from ..solutions.base import TRACK_NOTICE
 
@@ -81,6 +82,7 @@ def meta():
                 refused=REFUSED, track_notice=TRACK_NOTICE,
                 multimap_presets={k: [v["name"] for v in preset]
                                   for k, preset in multimap.PRESETS.items()},
+                ms43_options=multimap.MS43_OPTIONS,
                 license=licensing.status())
 
 
@@ -129,6 +131,28 @@ async def upload(file: UploadFile = File(...), deep: bool = True, thorough: bool
 def demo(fuel: str = "petrol"):
     data, _ = make_demo_bin("diesel" if fuel == "diesel" else "petrol")
     return project_state(_open(EcuBinary(data, f"demo_{fuel}.bin"), True))
+
+
+@app.post("/api/projects/{pid}/xdf")
+async def import_xdf(pid: str, file: UploadFile = File(...),
+                     base_offset: Optional[str] = None):
+    """Importe une définition TunerPro XDF : adresses de cartes exactes et
+    vérifiées (ex. MS43 depuis la communauté). ECUTech n'invente aucune adresse."""
+    need("scan")
+    p = proj(pid)
+    raw = await file.read()
+    try:
+        base = int(base_offset, 0) if base_offset else None
+        pack = xdf_fmt.parse_bytes(raw, base_override=base)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"XDF illisible : {e}")
+    n = xdf_fmt.map_count(pack)
+    if not n:
+        raise HTTPException(400, "Aucune cartographie exploitable dans ce XDF.")
+    p.apply_mappack(pack, relocate=False)
+    autosave(p)
+    return dict(imported=n, warnings=pack.get("_warnings", []),
+                name=pack.get("name", ""), state=project_state(p))
 
 
 @app.get("/api/projects/{pid}")

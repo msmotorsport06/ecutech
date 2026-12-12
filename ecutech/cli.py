@@ -12,6 +12,7 @@ from .core import mappack as mp
 from .core.checksum import autodetect
 from .core.library import best_match
 from .core import multimap
+from .formats import xdf as xdf_fmt
 from .core.project import Project
 from .core.synth import make_demo_bin
 from .solutions import SOLUTIONS, REFUSED, Context, apply_result, run_operations
@@ -19,9 +20,16 @@ from .solutions.base import TRACK_NOTICE
 
 
 def _project(path: str, mappack_path: str | None = None, deep: bool = True,
-             thorough: bool = False) -> Project:
+             thorough: bool = False, xdf_path: str | None = None,
+             base_offset: int | None = None) -> Project:
     p = Project.from_file(path)
-    if mappack_path:
+    if xdf_path:
+        pack = xdf_fmt.parse(xdf_path, base_override=base_offset)
+        for w in pack.get("_warnings", []):
+            print("  ⚠", w)
+        p.apply_mappack(pack, relocate=False)
+        print(f"XDF importé : {xdf_fmt.map_count(pack)} cartes définies")
+    elif mappack_path:
         for line in p.apply_mappack(mp.load(mappack_path)):
             print("  ·", line)
     else:
@@ -50,7 +58,7 @@ def cmd_info(a):
 
 
 def cmd_scan(a):
-    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all)
+    p = _project(a.file, a.mappack, deep=not a.fast, thorough=a.all, xdf_path=getattr(a,'xdf',None), base_offset=getattr(a,'base_offset',None))
     print(f"{len(p.maps)} cartographies")
     for m in p.maps:
         print("  " + m.summary())
@@ -87,7 +95,7 @@ def cmd_solutions(a):
 
 def cmd_apply(a):
     _require("solutions")
-    p = _project(a.file, a.mappack)
+    p = _project(a.file, a.mappack, xdf_path=getattr(a,'xdf',None), base_offset=getattr(a,'base_offset',None))
     ctx = Context(p.ecu, p.info, p.maps, a.fuel or p.fuel)
     print(f"⚑ {TRACK_NOTICE}")
     params = _parse_params(a.param)
@@ -215,6 +223,16 @@ def cmd_multimap(a):
         print(f"  ⚠ {w}")
 
 
+def cmd_xdf(a):
+    pack = xdf_fmt.parse(a.xdf, base_override=a.base_offset)
+    for w in pack.get("_warnings", []):
+        print("  ⚠", w)
+    print(f"{xdf_fmt.map_count(pack)} cartes dans « {pack.get('name','')} »")
+    if a.out:
+        mp.save(pack, a.out)
+        print(f"Mappack écrit : {a.out}")
+
+
 def cmd_demo(a):
     data, truth = make_demo_bin(a.fuel)
     Path(a.out).write_bytes(data)
@@ -254,6 +272,8 @@ def main(argv=None):
     s.add_argument("--all", action="store_true",
                    help="Mode exhaustif : remonter un maximum de tables (8/16 bits, non identifiées)")
     s.add_argument("--mappack", help="Utiliser un mappack existant")
+    s.add_argument("--xdf", help="Définition TunerPro XDF (adresses exactes)")
+    s.add_argument("--base-offset", type=lambda x: int(x,0), dest="base_offset", help="Décalage de base XDF")
     s.add_argument("--out", help="Écrire le mappack (.ecumap)")
     s.add_argument("--csv", help="Exporter la liste en CSV")
     s.set_defaults(fn=cmd_scan)
@@ -294,6 +314,12 @@ def main(argv=None):
     s = sub.add_parser("checksum", help="Détecter / vérifier les checksums")
     s.add_argument("file")
     s.set_defaults(fn=cmd_checksum)
+
+    s = sub.add_parser("xdf", help="Importer/convertir une définition TunerPro XDF en mappack")
+    s.add_argument("xdf")
+    s.add_argument("--base-offset", type=lambda x: int(x, 0), dest="base_offset")
+    s.add_argument("--out", help="Écrire le mappack (.ecumap)")
+    s.set_defaults(fn=cmd_xdf)
 
     s = sub.add_parser("banks", help="Détecter les map switch / bancs alternatifs")
     s.add_argument("file")

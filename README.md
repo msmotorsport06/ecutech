@@ -80,8 +80,28 @@ Plusieurs calibrations dans un projet :
    **un seul fichier** avec cartographies commutables. Sans ce profil, la commutation dépend du
    logiciel de l'ECU : les variantes sont fournies en fichiers séparés.
 
-Préréglages fournis : `road_track` (Origine/Stage 1/Stage 2 piste), `eco_sport_track`.
+Préréglages fournis : `road_track` (Origine/Stage 1/Stage 2 piste), `eco_sport_track`,
+`ms43` (BMW M54/M56 Siemens MS43 : Map 1 Origine / Map 2 Sport / Map 3 Piste).
 Option « Pousser au maximum » applicable aux variantes.
+
+### 3 ter. BMW Siemens MS42 / MS43 et définitions XDF
+Les calculateurs **Siemens/Continental MS42 (M52TU), MS43 (M54/M56) et MSS5x (S54)**
+sont identifiés (signatures + heuristique BMW 512/256 Ko). Les firmwares custom MS43
+exposent 3 bancs de calibration commutables ; le préréglage multimap `ms43` et le
+catalogue `MS43_OPTIONS` (Stage 1, pédale sport, suppression limiteur de vitesse,
+rupteur, launch/flat-shift, pops & bangs, ralenti, VANOS) regroupent les options
+connues — **hors suppressions d'émissions, non fournies, y compris pour la piste**.
+
+Les **adresses exactes** proviennent d'une définition **TunerPro XDF** vérifiée que vous
+importez — ECUTech **n'invente aucune adresse** (une adresse erronée peut détruire moteur
+ou calculateur). Le parseur XDF (`ecutech/formats/xdf.py`) lit les tables, axes et équations
+`MATH`, et les convertit en cartographies ECUTech :
+
+| Commande / action | Effet |
+|---|---|
+| `ecutech xdf def.xdf --out def.ecumap` | Convertir un XDF en mappack |
+| `ecutech scan fichier.bin --xdf def.xdf` | Appliquer les adresses exactes du XDF |
+| Interface → *Export / Mappack* → **Importer une définition XDF** | Même import côté navigateur |
 
 ### 3. Mappacks (`ecutech/core/mappack.py`, `library.py`)
 Format `.ecumap` (JSON) : définitions complètes + checksums + signatures binaires permettant
