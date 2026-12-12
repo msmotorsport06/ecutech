@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECUTech by MSMotorsport06</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">ECU<b>Tech</b></span><span class="by">by MSMotorsport06</span></div>
+  <div class="actions">
+    <label class="btn primary">Ouvrir un fichier ECU<input type="file" id="fileInput" hidden></label>
+    <button class="btn" data-demo="petrol">Démo essence</button>
+    <button class="btn" data-demo="diesel">Démo diesel</button>
+    <select id="recent"><option value="">Projets récents…</option></select>
+  </div>
+  <div class="hist">
+    <button class="btn" id="undoBtn" title="Annuler">↶</button>
+    <button class="btn" id="redoBtn" title="Rétablir">↷</button>
+    <span id="licence" class="badge"></span>
+  </div>
+</header>
+
+<div class="trackbar">⚑ <span id="trackNotice">Usage exclusivement sur piste / circuit fermé.</span></div>
+<div id="disclaimer" hidden>
+  <div class="card modal">
+    <h2>Usage piste uniquement</h2>
+    <p>ECUTech by MSMotorsport06 est destiné aux véhicules de compétition utilisés exclusivement sur
+       piste ou circuit fermé. Les fichiers modifiés ne sont pas homologués pour la circulation sur
+       route ouverte. Toute modification moteur peut endommager le véhicule : validez chaque fichier
+       sur banc et avec des logs.</p>
+    <button class="btn primary" id="acceptBtn">J'ai compris et j'accepte</button>
+  </div>
+</div>
+
+<div id="empty" class="empty">
+  <h1>ECUTech</h1>
+  <p>Chargez un fichier de lecture ECU (.bin, .ori) : les cartographies sont détectées et identifiées
+     automatiquement, puis appliquez Stage 1, Stage 2, hardcut, pops &amp; bangs, deep idle… en un clic.</p>
+</div>
+
+<main id="app" hidden>
+  <aside>
+    <section class="card" id="ecuCard"></section>
+    <section class="card maps">
+      <div class="row">
+        <input id="mapFilter" placeholder="Filtrer les cartes…">
+        <button class="btn small" id="rescanBtn" title="Relancer la détection">⟳</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="hideUnknown"> masquer les non identifiées</label>
+      <ul id="mapList"></ul>
+      <button class="btn small" id="addMapBtn">+ Définir une carte manuellement</button>
+    </section>
+  </aside>
+
+  <section class="content">
+    <nav class="tabs">
+      <button data-tab="map" class="active">Cartographie</button>
+      <button data-tab="solutions">Solutions auto</button>
+      <button data-tab="ai">Assistant IA</button>
+      <button data-tab="export">Export / Mappack</button>
+      <button data-tab="hex">Hexa</button>
+    </nav>
+
+    <div class="tab" id="tab-map">
+      <div id="mapEmpty" class="hint">Sélectionnez une cartographie dans la liste.</div>
+      <div id="mapView" hidden>
+        <div class="maphead">
+          <div><h2 id="mapTitle"></h2><div id="mapMeta" class="muted"></div></div>
+          <div class="toolbar">
+            <select id="viewMode">
+              <option value="values">Valeurs</option>
+              <option value="diff">Différence vs origine</option>
+              <option value="pct">Différence %</option>
+              <option value="orig">Origine</option>
+            </select>
+            <input id="opValue" type="number" step="any" value="5">
+            <button class="btn small" data-op="scale_pct">+ %</button>
+            <button class="btn small" data-op="add">+ valeur</button>
+            <button class="btn small" data-op="set">= valeur</button>
+            <button class="btn small" id="csvBtn">CSV</button>
+          </div>
+        </div>
+        <div class="tablewrap"><table id="grid"></table></div>
+        <canvas id="chart" height="220"></canvas>
+        <details class="card" id="defBox">
+          <summary>Définition de la carte</summary>
+          <form id="defForm" class="grid2"></form>
+        </details>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-solutions" hidden>
+      <div id="solutionCards" class="cards"></div>
+      <div id="preview"></div>
+    </div>
+
+    <div class="tab" id="tab-ai" hidden>
+      <div class="card">
+        <h3>Identification des cartographies par IA</h3>
+        <p class="muted">Envoie un résumé des cartes détectées (axes, statistiques, aperçu) à Claude pour
+          confirmer leur nature, leurs facteurs et leurs noms. Les cartes définies manuellement ne sont pas modifiées.</p>
+        <button class="btn primary" id="aiClassify">Identifier par IA</button>
+        <span id="aiClassifyOut" class="muted"></span>
+      </div>
+      <div class="card">
+        <h3>Solution automatique par IA</h3>
+        <div class="grid2">
+          <label>Objectif
+            <select id="aiGoal">
+              <option>Stage 1</option><option>Stage 2</option><option>Pops &amp; bangs</option>
+              <option>Stage 3</option><option>Flammes</option><option>Anti-lag</option><option>Overboost</option>
+              <option>E85</option><option>Hardcut / launch control</option><option>Deep idle</option>
+              <option>Réponse pédale sport</option><option>Optimisation consommation</option>
+            </select>
+          </label>
+          <label>Précisions (matériel, carburant, contraintes)
+            <input id="aiRequest" placeholder="ex : downpipe, E85 non, max 2.4 bar…">
+          </label>
+        </div>
+        <label class="chk maxchk"><input type="checkbox" id="aiMax"> Pousser au maximum (profil piste)</label>
+        <button class="btn primary" id="aiPlan">Générer le plan</button>
+        <div id="aiPreview"></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-export" hidden>
+      <div class="cards">
+        <div class="card">
+          <h3>Fichier modifié</h3>
+          <label class="chk"><input type="checkbox" id="fixChecksum" checked> corriger les checksums</label>
+          <div id="checksumInfo" class="muted"></div>
+          <button class="btn primary" id="downloadBin">Télécharger le .bin</button>
+        </div>
+        <div class="card">
+          <h3>Mappack</h3>
+          <p class="muted">Toutes les définitions de cartes (adresses, axes, facteurs, catégories) et checksums.</p>
+          <button class="btn" id="dlPack">Exporter .ecumap</button>
+          <button class="btn" id="dlCsv">Exporter CSV</button>
+          <button class="btn" id="libPack">Ajouter à ma bibliothèque</button>
+          <label class="btn">Importer un mappack<input type="file" id="packInput" accept=".ecumap,.json" hidden></label>
+        </div>
+        <div class="card">
+          <h3>Retour à l'origine</h3>
+          <button class="btn danger" id="resetBtn">Restaurer le fichier d'origine</button>
+        </div>
+      </div>
+      <div class="card"><h3>Zones modifiées</h3><div id="diffList"></div></div>
+      <div class="card"><h3>Journal</h3><ul id="journal"></ul></div>
+    </div>
+
+    <div class="tab" id="tab-hex" hidden>
+      <div class="row"><input id="hexOffset" placeholder="Adresse (0x…)"><button class="btn small" id="hexGo">Aller</button>
+        <button class="btn small" id="hexPrev">◀</button><button class="btn small" id="hexNext">▶</button></div>
+      <pre id="hex"></pre>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<div id="busy" hidden><div class="spinner"></div><span id="busyText">Analyse…</span></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

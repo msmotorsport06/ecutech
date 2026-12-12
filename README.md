@@ -1,0 +1,147 @@
+# ECUTech by MSMotorsport06
+
+> ⚑ **Usage exclusivement sur piste / circuit fermé, véhicule de compétition.** Les fichiers
+> produits ne sont pas homologués pour la circulation sur route ouverte.
+
+Logiciel de reprogrammation moteur : analyse de fichiers ECU, **détection automatique des
+cartographies**, **création de mappacks**, et **solutions automatiques** (Stage 1, Stage 2,
+hardcut / launch, pops & bangs, flammes, deep idle, Vmax, régime maxi), avec un **assistant IA**
+(Claude) pour identifier les cartes et générer des plans de modification.
+
+> Version 0.1 : produit fonctionnel. L'interface et le design seront affinés ensuite.
+
+## Installation
+
+```bash
+pip install -e ".[ai]"        # Python 3.10+
+ecutech serve                 # interface : http://127.0.0.1:8600
+```
+
+## Utilisation rapide
+
+| Commande | Rôle |
+|---|---|
+| `ecutech info fichier.bin` | Identification (constructeur, famille, n° logiciel/matériel, carburant) |
+| `ecutech scan fichier.bin --out pack.ecumap --csv cartes.csv` | Détection + mappack |
+| `ecutech solutions` | Liste des solutions et de leurs paramètres |
+| `ecutech apply fichier.bin stage1 pops_bangs -p boost_max=2400 --out tune.bin` | Application (plusieurs solutions possibles) |
+| `ecutech apply fichier.bin stage1 --dry-run` | Aperçu sans écrire |
+| `ecutech apply fichier.bin stage2 flames --max` | Pousser au maximum (profil piste) |
+| `ecutech ai fichier.bin "stage 1" --classify --apply` | Plan automatique par IA |
+| `ecutech diff ori.bin mod.bin --mappack pack.ecumap` | Comparaison carte par carte |
+| `ecutech checksum fichier.bin` | Détection des checksums globaux |
+| `ecutech demo demo.bin --fuel diesel` | Fichier ECU de démonstration |
+
+Interface web : ouverture de fichier, liste des cartes avec niveau de confiance, éditeur de
+table (heatmap, sélection à la souris, +%, +valeur, =valeur, double-clic pour éditer une cellule),
+vue différence / % vs origine, courbes, définition de carte éditable, solutions avec aperçu
+avant application, assistant IA, annuler/rétablir, export .bin / mappack / CSV, vue hexa.
+
+## Fonctionnement
+
+### 1. Détection des cartographies (`ecutech/core/finder.py`)
+- **Cartes à en-tête** `[nx][ny][axe X][axe Y][données]` (format Bosch Kennfeld / Kennlinie), en
+  8 et 16 bits, données signées ou non, stockage ligne ou colonne, little/big endian.
+- **Scan profond** des tables sans en-tête : repérage des zones « lisses », découpage optimal
+  (colonnes/lignes) par rugosité de 2e ordre, puis recherche des axes croissants juste avant.
+- Score de confiance par carte ; dédoublonnage des chevauchements.
+
+### 2. Identification (`ecutech/core/classifier.py`)
+Interprétation des axes (régime, charge, pédale, pression, température, IQ, vitesse) en
+testant les facteurs usuels des grandes familles d'ECU, puis test d'hypothèses par catégorie
+(allumage, allumage en décélération, turbo, lambda, volonté conducteur, limiteur de fumée,
+limiteurs de couple / régime / vitesse, ralenti, coupure d'injection en décélération…).
+
+### 3. Mappacks (`ecutech/core/mappack.py`, `library.py`)
+Format `.ecumap` (JSON) : définitions complètes + checksums + signatures binaires permettant
+de **relocaliser** le mappack sur une autre version de logiciel. Les mappacks placés dans
+`ecutech/library/` ou `~/.ecutech/library/` sont appliqués automatiquement quand un fichier
+correspond (même n° logiciel) : c'est la base de données de profils du produit.
+
+### 4. Solutions (`ecutech/solutions/`)
+Chaque solution calcule un plan (aperçu), puis l'applique. Les modifications sont progressives
+(rampes sur les axes) et passent par des garde-fous.
+
+| Solution | Contenu |
+|---|---|
+| `stage1`, `stage2`, `stage3` | Couple, volonté conducteur, injection/fumée, rail, turbo (consigne + limite), avance, lambda pleine charge, Vmax |
+| `torque_off` | Limiteurs de couple relevés au plafond du profil |
+| `overboost` | Surpression dans une fenêtre de régime |
+| `e85` | Bioéthanol : injection +30 %, avance relevée |
+| `rail` | Pression rail diesel |
+| `pedal_sport` / `eco` | Réponse pédale sport / adoucie |
+| `hardcut` | Launch control, coupure franche, flat shift, régime maxi |
+| `pops_bangs`, `flames`, `antilag` | Crépitements, flammes, anti-lag rallye (intensité jusqu'à « extrême », option moteur froid) |
+| `deep_idle` / `idle_up` | Ralenti grave / ralenti piste relevé |
+| `vmax_off`, `rev_limit` | Vitesse maxi (jusqu'à 400 km/h), régime maxi (jusqu'à 9500 tr/min) |
+
+**Case « Pousser au maximum (piste) »** (interface, `--max` en CLI, `-p max_mode=1`) :
+remplit chaque solution avec son préréglage maxi et passe au profil de sécurité **piste**
+(`SAFETY_TRACK` : avance +8°, turbo 4 bar abs., lambda 0.70, couple +150 %…). Le profil piste
+garde des bornes physiques ; au-delà, l'édition manuelle des cartes reste libre.
+
+Non fourni : suppression FAP/DPF, EGR, AdBlue/SCR, catalyseur, sondes O2 (dispositifs
+d'invalidation antipollution, poursuivis comme tels en UE et aux US quelle que soit la mention
+« piste »).
+
+### 5. IA (`ecutech/ai/assistant.py`)
+Claude reçoit un résumé compact des cartes (axes, statistiques, aperçu) et renvoie un JSON
+structuré (sortie contrainte par schéma) : identification des cartes ou opérations de
+modification. **L'IA n'écrit jamais directement dans le fichier** : ses opérations passent par
+le même moteur et les mêmes garde-fous que les solutions, avec aperçu avant application.
+
+Configuration : `ant auth login` (ou variable `ANTHROPIC_API_KEY`). Modèle :
+`claude-opus-5-5` (modifiable via `ECUTECH_AI_MODEL`). Sans identifiants, tout le reste
+fonctionne hors ligne.
+
+### 6. Checksums (`ecutech/core/checksum.py`)
+Algorithmes somme 8/16/32 bits, complément, CRC16, CRC32 par blocs, détection automatique des
+checksums globaux, blocs définis dans les mappacks.
+
+### 7. Licences (`ecutech/licensing.py`)
+Licences signées Ed25519 (niveaux demo / standard / pro, expiration, liaison au poste).
+```bash
+ecutech license keygen                       # une seule fois, côté vendeur : garder vendor_keys/ SECRET
+ecutech license issue --name "Garage X" --days 365 --tier pro [--machine ID_POSTE]
+ecutech license activate ECUT-...            # côté client (ou clic sur le badge dans l'interface)
+```
+Tant que `keygen` n'a pas été lancé, le build est en mode développeur (tout débloqué).
+
+## Limites actuelles (à connaître avant commercialisation)
+
+- **Fiabilité selon l'ECU** : la détection heuristique est validée sur des fichiers de
+  structure Bosch (en-têtes intégrés) ; sur Siemens/Continental, Delphi, Denso, Marelli les
+  cartes sans en-tête sont trouvées par le scan profond mais l'identification sera moins sûre.
+  La fiabilité commerciale viendra de la **bibliothèque de mappacks** validés par ECU / n°
+  logiciel (créés avec l'outil puis vérifiés) et de l'assistant IA.
+- **Checksums** : chaque famille a ses algorithmes propres ; il faut ajouter les profils
+  checksum par famille. Les ECU signés (MG1, MD1, SIMOS18 récents…) nécessitent un outil
+  d'écriture qui gère la signature. Sans profil, le logiciel le signale et le fichier doit être
+  corrigé par l'outil de flash (KESS, KTAG, Autotuner, Flex…).
+- **Lecture / écriture du calculateur** : ECUTech travaille sur les fichiers ; il ne pilote pas
+  encore d'interface OBD/BDM.
+- **Launch control / hardcut** : nécessitent souvent des cartes ou options propres à chaque
+  logiciel ; sans elles, la solution l'indique clairement.
+- Toujours valider sur banc / logs (pression turbo, AFR, cliquetis, EGT).
+
+## Tests
+
+```bash
+pip install -e ".[dev,ai]"
+pytest -q
+```
+Les tests génèrent des fichiers ECU synthétiques (essence/diesel, LE/BE) et vérifient la
+détection, l'identification, chaque solution, les garde-fous, les mappacks et leur
+relocalisation, les checksums, les licences et l'API web.
+
+## Structure
+
+```
+ecutech/
+  core/        binfile, maps, finder, classifier, checksum, mappack, library, project, synth
+  solutions/   base (moteur, zones, garde-fous), catalog (Stage 1/2, hardcut, pops, flammes, deep idle…)
+  ai/          assistant Claude (identification + plans)
+  web/         API FastAPI + interface (static/)
+  licensing.py, cli.py
+tests/
+```

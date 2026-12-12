@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecutech"
+version = "0.1.0"
+description = "ECUTech by MSMotorsport06 — reprogrammation moteur : détection de cartographies, mappacks, solutions automatiques"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "fastapi>=0.110", "uvicorn>=0.27", "python-multipart>=0.0.9", "cryptography>=41"]
+
+[project.optional-dependencies]
+ai = ["anthropic>=2.0"]
+dev = ["pytest>=8", "httpx2", "pyflakes"]
+
+[project.scripts]
+ecutech = "ecutech.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ecutech*"]
+
+[tool.setuptools.package-data]
+ecutech = ["web/static/*", "library/*.ecumap", "license_pub.pem"]
