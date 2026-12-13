@@ -4,3 +4,11 @@ __pycache__/
 .pytest_cache/
 *.bin
 *.ecuproj
+
+# Builds PyInstaller / installeurs
+build/
+dist/
+packaging/build/
+packaging/dist/
+packaging/Output/
+*.egg-info/

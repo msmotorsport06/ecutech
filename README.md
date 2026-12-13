@@ -12,6 +12,24 @@ hardcut / launch, pops & bangs, flammes, deep idle, Vmax, régime maxi), avec un
 
 ## Installation
 
+### Windows (application prête à l'emploi)
+
+Téléchargez la dernière version dans **[Releases](../../releases)** :
+
+* **`ECUTech-Setup.exe`** — installeur classique (menu Démarrer + raccourci bureau) ;
+* **`ECUTech.exe`** — version portable (aucune installation : double-cliquez).
+
+Au lancement, une petite fenêtre s'ouvre et l'interface apparaît dans votre
+navigateur (`http://127.0.0.1:…`). Fermez la fenêtre pour quitter. Rien d'autre
+à installer (Python inclus dans l'exécutable).
+
+> Les binaires Windows sont compilés automatiquement par GitHub Actions
+> (runner Windows, PyInstaller + Inno Setup) — voir
+> `.github/workflows/windows-build.yml`. Pour compiler soi-même :
+> `packaging\build_windows.bat`.
+
+### Python (toutes plateformes, développement)
+
 ```bash
 pip install -e ".[ai]"        # Python 3.10+
 ecutech serve                 # interface : http://127.0.0.1:8600
