@@ -156,6 +156,28 @@ contrôle avertit si une carte tombe hors du fichier.
 | `ecutech scan fichier.bin --a2l def.a2l [--addr-offset 0x80000000]` | Appliquer les adresses exactes |
 | Interface → *Export / Mappack* → **Importer un A2L (Bosch)** | Même import côté navigateur |
 
+#### Bibliothèque A2L (« tous vos A2L » utilisables d'un coup)
+
+ECUTech **n'embarque aucun A2L** : les A2L d'usine sont la propriété de Bosch /
+des constructeurs et ne peuvent pas être redistribués dans un produit (et « tous »
+représenterait des centaines de Go). À la place, une **bibliothèque personnelle**
+(`ecutech/core/a2l_library.py`) rend **l'ensemble de vos A2L utilisables d'un seul
+coup** : déposez-les une fois (dossier ou `.zip`), ECUTech les **indexe** (cache
+par taille/mtime) et, à l'ouverture d'un binaire, **associe automatiquement** le
+bon A2L grâce à l'**EPK** (identifiant EPROM) présent dans le `.bin`. L'application
+auto n'a lieu que si l'EPK est trouvé *et* que les adresses tombent dans le fichier.
+
+Dossiers : `~/.ecutech/a2l/` (personnel) et `ecutech/profiles/a2l/` (A2L libres
+de droits éventuels). 
+
+| Commande / action | Effet |
+|---|---|
+| `ecutech a2l-lib --add <dossier\|fichier.a2l\|archive.zip>` | Ajouter des A2L à la bibliothèque |
+| `ecutech a2l-lib` | Lister les A2L indexés |
+| `ecutech a2l-lib fichier.bin` | A2L dont l'EPK est présent dans ce binaire |
+| `ecutech scan fichier.bin` | Associe et applique automatiquement l'A2L reconnu |
+| Interface → *Export / Mappack* → **Bibliothèque A2L** | Ajout (.a2l/.zip), détection et application |
+
 ### 3. Mappacks (`ecutech/core/mappack.py`, `library.py`)
 Format `.ecumap` (JSON) : définitions complètes + checksums + signatures binaires permettant
 de **relocaliser** le mappack sur une autre version de logiciel. Les mappacks placés dans

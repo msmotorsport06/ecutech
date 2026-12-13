@@ -355,3 +355,38 @@ def parse_bytes(raw: bytes, address_offset: Optional[int] = None) -> dict:
 
 def map_count(pack: dict) -> int:
     return len(pack.get("maps", []))
+
+
+_META_EPK = re.compile(r'\bEPK\s+"([^"]*)"')
+_META_ADDR_EPK = re.compile(r"\bADDR_EPK\s+(0x[0-9A-Fa-f]+|\d+)")
+_META_PROJECT = re.compile(r"/begin\s+PROJECT\s+(\S+)")
+_META_MODULE = re.compile(r"/begin\s+MODULE\s+(\S+)")
+_META_CHAR = re.compile(r"/begin\s+CHARACTERISTIC\b")
+
+
+def metadata(path_or_text: str, *, head_bytes: int = 600_000) -> dict:
+    """Métadonnées légères d'un A2L sans construire toutes les cartes : nom de
+    projet/module, EPK (identifiant EPROM → signature de reconnaissance),
+    adresse EPK, nombre approximatif de CHARACTERISTIC. Lit seulement le début
+    du fichier pour l'EPK/projet (rapide, même sur de gros A2L)."""
+    is_path = ("\n" not in str(path_or_text) and len(str(path_or_text)) < 4096
+               and Path(path_or_text).exists())
+    if is_path:
+        raw = Path(path_or_text).read_bytes()
+        head = raw[:head_bytes].decode("utf-8", errors="replace")
+        full = raw.decode("utf-8", errors="replace")
+    else:
+        full = str(path_or_text)
+        head = full[:head_bytes]
+    head = _strip_comments(head)
+    epk = _META_EPK.search(head)
+    addr = _META_ADDR_EPK.search(head)
+    proj = _META_PROJECT.search(head)
+    mod = _META_MODULE.search(head)
+    return {
+        "name": (proj.group(1) if proj else (mod.group(1) if mod else "A2L")),
+        "module": mod.group(1) if mod else "",
+        "epk": epk.group(1) if epk else "",
+        "addr_epk": _addr(addr.group(1)) if addr else None,
+        "characteristics": len(_META_CHAR.findall(full)),
+    }

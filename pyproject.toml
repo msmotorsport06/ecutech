@@ -21,4 +21,5 @@ include = ["ecutech*"]
 
 [tool.setuptools.package-data]
 ecutech = ["web/static/*", "library/*.ecumap", "license_pub.pem",
-           "profiles/ms43/*.xdf", "profiles/ms43/*.xml"]
+           "profiles/ms43/*.xdf", "profiles/ms43/*.xml",
+           "profiles/a2l/*.a2l", "profiles/a2l/*.md"]

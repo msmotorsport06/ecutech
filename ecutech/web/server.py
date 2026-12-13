@@ -18,6 +18,7 @@ from ..core.maps import AXIS_KINDS, CATEGORIES, Axis, MapDef, plain
 from ..core.project import Project
 from ..core.synth import make_demo_bin
 from ..core import multimap
+from ..core import a2l_library
 from .. import profiles
 from ..formats import xdf as xdf_fmt
 from ..formats import a2l as a2l_fmt
@@ -122,6 +123,8 @@ def _open(ecu: EcuBinary, deep: bool, thorough: bool = False) -> Project:
         p.log("library", f"Profil bibliothèque : {match[0].name}")
     elif profiles.auto_apply(p):
         pass  # profil constructeur appliqué (adresses exactes, signature confirmée)
+    elif a2l_library.auto_apply(p):
+        pass  # A2L de la bibliothèque reconnu par EPK (adresses exactes)
     else:
         p.scan(deep=deep, thorough=thorough)
     PROJECTS[p.id] = p
@@ -211,6 +214,50 @@ async def import_a2l(pid: str, file: UploadFile = File(...),
     autosave(p)
     return dict(imported=n, warnings=warns, name=pack.get("name", ""),
                 address_offset=pack.get("_address_offset", 0), state=project_state(p))
+
+
+@app.get("/api/a2l-library")
+def a2l_library_list():
+    return dict(entries=a2l_library.index())
+
+
+@app.post("/api/a2l-library/import")
+async def a2l_library_import(file: UploadFile = File(...)):
+    """Ajoute un .a2l ou un .zip d'A2L à la bibliothèque personnelle."""
+    need("scan")
+    raw = await file.read()
+    try:
+        added = a2l_library.add_bytes(file.filename or "def.a2l", raw)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"Import impossible : {e}")
+    return dict(added=added, total=len(a2l_library.index()))
+
+
+@app.delete("/api/a2l-library/{entry_id}")
+def a2l_library_remove(entry_id: str):
+    return dict(removed=a2l_library.remove(entry_id))
+
+
+@app.get("/api/projects/{pid}/a2l-library")
+def a2l_library_match(pid: str):
+    return dict(matches=a2l_library.suggestions_for(proj(pid)))
+
+
+@app.post("/api/projects/{pid}/a2l-library/{entry_id}")
+def a2l_library_apply(pid: str, entry_id: str, addr_offset: Optional[str] = None):
+    need("scan")
+    p = proj(pid)
+    try:
+        off = int(addr_offset, 0) if addr_offset else None
+        pack = a2l_library.load(entry_id, address_offset=off)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"A2L inapplicable : {e}")
+    warns = pack.get("_warnings", [])[:15] + a2l_fmt.validate_addresses(pack, len(p.ecu.data))
+    p.apply_mappack(pack, relocate=False)
+    autosave(p)
+    return dict(imported=len(pack["maps"]), warnings=warns,
+                address_offset=pack.get("_address_offset", 0),
+                name=pack.get("name", ""), state=project_state(p))
 
 
 @app.get("/api/projects/{pid}")

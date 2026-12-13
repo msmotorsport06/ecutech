@@ -58,9 +58,17 @@ def _project(path: str, mappack_path: str | None = None, deep: bool = True,
         elif (applied := _profiles.auto_apply(p)):
             print(f"Profil constructeur détecté : {applied['title']} "
                   f"(firmware {applied['firmware']}, {applied['maps']} cartes).")
+        elif (a2lhit := _a2l_auto(p)):
+            print(f"A2L reconnu dans la bibliothèque : {a2lhit['name']} "
+                  f"(EPK {a2lhit['epk']}, {a2lhit['maps']} cartes).")
         else:
             p.scan(deep=deep, thorough=thorough)
     return p
+
+
+def _a2l_auto(p):
+    from .core import a2l_library
+    return a2l_library.auto_apply(p)
 
 
 def _require(feature: str) -> None:
@@ -269,6 +277,33 @@ def cmd_a2l(a):
         print(f"Mappack écrit : {a.out}")
 
 
+def cmd_a2l_lib(a):
+    from .core import a2l_library
+    if a.add:
+        added = a2l_library.add_path(a.add)
+        print(f"{len(added)} A2L ajouté(s) à la bibliothèque personnelle :")
+        for e in added:
+            print(f"  [{e['id']}] {e['file']}  EPK={e['epk'] or '—'}  {e['characteristics']} cartes")
+        return
+    entries = a2l_library.index(refresh=a.refresh)
+    if a.file:
+        p = Project.from_file(a.file)
+        entries = a2l_library.match(a2l_library._EcuView(p))
+        print(f"ECU : {p.info.manufacturer} {p.info.family} — {len(entries)} A2L en bibliothèque :")
+        for e in entries:
+            flag = "✔ EPK trouvé dans le .bin" if e.get("matched") else "·"
+            print(f"  [{e['id']}] {flag}  {e['file']}  EPK={e['epk'] or '—'}")
+    elif not entries:
+        print("Bibliothèque A2L vide. Ajoutez vos fichiers : "
+              "ecutech a2l-lib --add <dossier|fichier.a2l|archive.zip>")
+        print(f"(dossier personnel : {a2l_library.USER_DIR})")
+    else:
+        print(f"{len(entries)} A2L en bibliothèque :")
+        for e in entries:
+            print(f"  [{e['id']}] {e['file']}  EPK={e['epk'] or '—'}  "
+                  f"{e['characteristics']} cartes  ({e['source']})")
+
+
 def cmd_profiles(a):
     from . import profiles as P
     if a.file:
@@ -381,6 +416,12 @@ def main(argv=None):
     s = sub.add_parser("profiles", help="Lister les profils constructeur embarqués (MS43…)")
     s.add_argument("file", nargs="?", help="Binaire ECU : afficher les profils pertinents")
     s.set_defaults(fn=cmd_profiles)
+
+    s = sub.add_parser("a2l-lib", help="Bibliothèque A2L : indexer/associer tous vos A2L")
+    s.add_argument("file", nargs="?", help="Binaire ECU : A2L pertinents (EPK trouvé)")
+    s.add_argument("--add", help="Ajouter un .a2l, un dossier d'A2L, ou un .zip")
+    s.add_argument("--refresh", action="store_true", help="Reconstruire l'index")
+    s.set_defaults(fn=cmd_a2l_lib)
 
     s = sub.add_parser("xdf", help="Importer/convertir une définition TunerPro XDF en mappack")
     s.add_argument("xdf")

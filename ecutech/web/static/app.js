@@ -317,6 +317,23 @@ async function renderExport() {
   $("#checksumInfo").textContent = p.checksums.length ? `${p.checksums.length} bloc(s) de checksum connus.`
     : "Aucun checksum connu pour ce calculateur : corrigez-le avec votre outil d'écriture.";
   await renderProfiles();
+  await renderA2lLibrary();
+}
+async function renderA2lLibrary() {
+  const panel = $("#a2lLibPanel"); if (!panel) return;
+  const data = await api(`/api/projects/${S.project.id}/a2l-library`);
+  const list = data.matches || [];
+  if (!list.length) { panel.innerHTML = "<p class='muted'>Bibliothèque vide.</p>"; return; }
+  panel.innerHTML = list.map(e => {
+    const badge = e.matched ? `<span class="badge ok">EPK trouvé dans le .bin</span>` : "";
+    return `<div class="profile-row">
+      <div><b>${esc(e.file)}</b> ${badge}<br>
+        <span class="muted">EPK ${esc(e.epk || "—")} · ${e.characteristics} cartes · ${esc(e.source)}</span></div>
+      <div class="profile-act">
+        <button class="btn small primary" data-a2llib="${e.id}">Appliquer</button>
+        ${e.source === "user" ? `<button class="btn small danger" data-a2ldel="${e.id}">✕</button>` : ""}
+      </div></div>`;
+  }).join("");
 }
 async function renderProfiles() {
   const panel = $("#profilesPanel"); if (!panel) return;
@@ -371,6 +388,29 @@ $("#profilesPanel").onclick = e => {
     setProject(r.state);
     toast(`Profil appliqué : ${r.imported} carte(s)` + (r.warnings.length ? ` · ${r.warnings.length} avert.` : ""));
   });
+};
+$("#a2lLibInput").onchange = e => busy("Ajout à la bibliothèque A2L…", async () => {
+  const fd = new FormData(); fd.append("file", e.target.files[0]);
+  const r = await api(`/api/a2l-library/import`, { method: "POST", body: fd });
+  toast(`${r.added.length} A2L ajouté(s). Bibliothèque : ${r.total}.`);
+  await renderA2lLibrary(); e.target.value = "";
+});
+$("#a2lLibPanel").onclick = e => {
+  const applyBtn = e.target.closest("[data-a2llib]");
+  const delBtn = e.target.closest("[data-a2ldel]");
+  if (applyBtn) {
+    busy("Application de l'A2L…", async () => {
+      const r = await api(`/api/projects/${S.project.id}/a2l-library/${applyBtn.dataset.a2llib}`, { method: "POST" });
+      setProject(r.state);
+      toast(`A2L « ${r.name} » appliqué : ${r.imported} carte(s) (offset 0x${(r.address_offset || 0).toString(16)}).`
+        + (r.warnings.length ? ` ${r.warnings.length} avert.` : ""), r.warnings.length > 0);
+    });
+  } else if (delBtn) {
+    busy("Suppression…", async () => {
+      await api(`/api/a2l-library/${delBtn.dataset.a2ldel}`, { method: "DELETE" });
+      await renderA2lLibrary();
+    });
+  }
 };
 $("#resetBtn").onclick = async () => { if (confirm("Restaurer le fichier d'origine ? (annulable)")) setProject(await api(`/api/projects/${S.project.id}/reset`, { method: "POST" })); };
 
